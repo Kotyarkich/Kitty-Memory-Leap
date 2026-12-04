@@ -21,9 +21,9 @@ try {
         --assume-yes-for-downloads --output-filename=KittyMemoryLeap.exe "--output-dir=$output" --mingw64 @branding main.py
     if ($LASTEXITCODE) { throw 'Nuitka build failed' }
     $dist = (Resolve-Path "$output/main.dist").Path
-    & $InnoCompiler /Qp "/DGameVersion=$version" "/DStandaloneDir=$dist" installer/KittyMemoryLeap.iss
+    & $InnoCompiler /Qp "/DGameVersion=$version" "/DStandaloneDir=$dist" ../installer/KittyMemoryLeap.iss
     if ($LASTEXITCODE) { throw 'Inno Setup build failed' }
-    $archive = Join-Path $PSScriptRoot "release-$version/KittyMemoryLeapGame.zip"
+    $archive = Join-Path (Split-Path -Parent $PSScriptRoot) "release-$version/KittyMemoryLeapGame.zip"
     $zip = @'
 from pathlib import Path
 from sys import argv

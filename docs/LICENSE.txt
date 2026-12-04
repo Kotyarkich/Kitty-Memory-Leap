@@ -1,0 +1,25 @@
+﻿Kitty: Memory Leap
+Автор / Author: KotyarkichDev
+© 2026 KotyarkichDev. All rights reserved.
+
+Игра бесплатна. Разрешено играть, записывать и транслировать
+игру, обозревать её, создавать моды и фанатские материалы.
+
+При распространении игры или модификации укажите
+«Original game by KotyarkichDev» и ссылку на оригинал.
+Запрещено выдавать игру, её код, спрайты, музыку или сюжет
+за свои, убирать атрибуцию, продавать игру или её части,
+распространять изменённый EXE или установщик под тем же именем.
+
+This game is free. You may play, record, stream, review, and
+make mods and fan material. When sharing the game or a mod,
+credit “Original game by KotyarkichDev” and link to the original.
+You may not remove attribution, claim authorship of the game
+or its content, sell the game or its parts, or distribute a modified
+EXE or installer under the original name.
+
+Оригинал / Original:
+https://kotyarkichdev.itch.io/kitty-memory-leap
+https://github.com/Kotyarkich/Kitty-Memory-Leap/releases
+Контакты / Contact:
+https://github.com/Kotyarkich/Kitty-Memory-Leap/issues

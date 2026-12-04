@@ -46,7 +46,7 @@ AppPublisher=KotyarkichDev
 AppPublisherURL=https://kotyarkichdev.itch.io/kitty-memory-leap
 AppCopyright=© 2026 KotyarkichDev
 UninstallDisplayName=Kitty: Memory Leap — KotyarkichDev
-LicenseFile=..\LICENSE.txt
+LicenseFile=..\pygame-legacy\LICENSE.txt
 AppSupportURL={#Repository}/issues
 AppUpdatesURL={#Repository}/releases/latest
 DefaultDirName={autopf}\{#GameName}
@@ -65,7 +65,7 @@ WizardBackImageFile=WizardBackground.png
 WizardBackColor=#0C1324
 WizardBackImageOpacity=82
 WizardImageFile=
-WizardSmallImageFile=..\assets\logo_kotyarkichdev.png
+WizardSmallImageFile=..\pygame-legacy\assets\logo_kotyarkichdev.png
 WizardSizePercent=125,118
 SetupIconFile=KittyInstaller.ico
 UninstallFilesDir={app}
@@ -132,9 +132,9 @@ Name: "{app}\mods"; Flags: uninsneveruninstall
 
 [Files]
 Source: "{tmp}\kitty-dlc-staging\*.json"; DestDir: "{app}\dlcs"; Flags: external skipifsourcedoesntexist ignoreversion
-Source: "..\LICENSE.txt"; DestDir: "{app}"; Components: game; Flags: ignoreversion
-Source: "..\README.txt"; DestDir: "{app}"; Components: game; Flags: ignoreversion
-Source: "..\CREDITS.txt"; DestDir: "{app}"; Components: game; Flags: ignoreversion
+Source: "..\pygame-legacy\LICENSE.txt"; DestDir: "{app}"; Components: game; Flags: ignoreversion
+Source: "..\pygame-legacy\README.txt"; DestDir: "{app}"; Components: game; Flags: ignoreversion
+Source: "..\pygame-legacy\CREDITS.txt"; DestDir: "{app}"; Components: game; Flags: ignoreversion
 #ifdef NetworkArchive
 Source: "{tmp}\{#DownloadAsset}"; DestDir: "{app}\game"; Components: game; Flags: external extractarchive ignoreversion recursesubdirs createallsubdirs
 #else

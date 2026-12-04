@@ -1,0 +1,8 @@
+/build/
+/release-*/
+/pygame-legacy/build-*/
+/pygame-legacy/release-*/
+/godot/.godot/
+/.venv/
+__pycache__/
+*.py[cod]
