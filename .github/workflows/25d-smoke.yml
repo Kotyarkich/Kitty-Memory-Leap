@@ -1,0 +1,34 @@
+name: 2.5D branch smoke
+on:
+  push:
+    branches: [release/2.5d]
+  pull_request:
+    branches: [release/2.5d]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Obtain official Godot 4.3 console editor
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          New-Item -ItemType Directory -Force build/godot-sdk | Out-Null
+          gh release download '4.3-stable' --repo godotengine/godot-builds --pattern 'Godot_v4.3-stable_win64.exe.zip' --dir build/godot-sdk
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Expand-Archive -LiteralPath build/godot-sdk/Godot_v4.3-stable_win64.exe.zip -DestinationPath build/godot-sdk
+          New-Item -ItemType File -Force build/godot-sdk/_sc_ | Out-Null
+      - name: Run Pygame regression tests and Godot headless smoke
+        shell: pwsh
+        run: |
+          $godot = (Get-ChildItem build/godot-sdk -Filter '*console.exe' | Select-Object -First 1).FullName
+          ./tools/Validate-Migration.ps1 -Mode Smoke -Godot $godot
