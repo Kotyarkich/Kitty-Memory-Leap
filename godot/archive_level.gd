@@ -160,6 +160,7 @@ func _billboard(texture: Texture2D, at: Vector3, pixel: float) -> Sprite3D:
 	sprite.pixel_size = pixel
 	sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_OPAQUE_PREPASS
 	room.add_child(sprite)
 	return sprite
 
