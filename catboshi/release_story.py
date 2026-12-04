@@ -1,0 +1,75 @@
+"""Story beats on the existing campaign route. IDs stay stable across save slots."""
+
+CAMPAIGN_SCENES = {
+    1: (
+        ("c1", "boot", "Восстановление", "Restoration",
+         ("Ядро: Объект восстановлен. Укажите имя.", "Кот: Мяу.", "Ядро: Имя принято."),
+         ("Core: Object restored. State your name.", "Kitty: Meow.", "Core: Name accepted.")),
+        ("c2", "desktop", "Первый шаг", "First step",
+         ("Ядро: Обнаружена ошибка. Игнорировать?", "Кот: Да.", "Ядро: Игнорировано. Продолжайте."),
+         ("Core: Error detected. Ignore?", "Kitty: Yes.", "Core: Ignored. Proceed.")),
+    ),
+    3: (
+        ("c3", "rift", "Голос", "A voice",
+         ("Эхо: …слышишь? Если слышишь — ответь…",),
+         ("Echo: …can you hear me? If you can, answer…",)),
+    ),
+    7: (
+        ("c10", "world", "Стекло", "Glass",
+         ("Стекольщик: Рамы — это двери, которые забыли, что они двери.", "Кот: Я помню, что я кот."),
+         ("Glazier: Frames are doors that forgot they were doors.", "Kitty: I remember being a cat.")),
+    ),
+    11: (
+        ("c15", "world", "Проводница", "The Guide",
+         ("Проводница: Смотри на нить. Она проходит даже сквозь старые записи.",
+          "Кот: Куда она ведёт?", "Проводница: К тому, кто оставил на пропуске след лапы."),
+         ("Guide: Follow the thread. It runs through the old records too.",
+          "Kitty: Where does it lead?", "Guide: To whoever left a pawprint on the pass.")),
+    ),
+    20: (
+        ("c22", "tape", "Хранитель кассет", "The Tape Keeper",
+         ("Хранитель: Кассета помнит не всё. Кассета помнит главное — что кто-то был.",),
+         ("Tape Keeper: A tape doesn't remember everything. It remembers that someone was here.",)),
+    ),
+    42: (
+        ("c34", "tape", "Прежний хранитель", "The former keeper",
+         ("Архив: Прежний хранитель пытался восстановить друга.",
+          "Ядро: Я звал кого-нибудь. Ты отозвался."),
+         ("Archive: The former keeper tried to restore a friend.",
+          "Core: I called for someone. You answered.")),
+    ),
+    50: (
+        ("c39", "rift", "Разломы", "Fractures",
+         ("Стекольщик: Некоторые рамы держат вес. Присмотрись.",
+          "Кот: Ты оставил их открытыми?", "Стекольщик: Оставил. Кто-то должен был заглянуть внутрь."),
+         ("Glazier: Some frames can hold your weight. Look closely.",
+          "Kitty: Did you leave them open?", "Glazier: I did. Someone had to look inside.")),
+    ),
+    62: (
+        ("c48", "tape", "Архив открывается", "The Archive opens",
+         ("Архив: Запись 1. До Ядра была Плёнка. Я был свидетелем. Я до сих пор им остаюсь.",),
+         ("Archive: Record 1. Before the Core there was Tape. I was the witness. I still am.",)),
+        ("c49", "tape", "Шум как память", "Noise as memory",
+         ("Архив: Каждый проигрыш оставлял след. Шум между слоями — внимание.",
+          "Кот: Значит, я — шум?", "Архив: Ты — то, что шум помнит."),
+         ("Archive: Every playback left a trace. The noise between layers is attention.",
+          "Kitty: Am I the noise, then?", "Archive: You're what the noise remembers.")),
+    ),
+    68: (
+        ("c54", "tape", "Первый Архивариус", "The First Archivist",
+         ("Архив: Первый Архивариус записывал мир, боясь, что тот исчезнет.",
+          "Архив: Он оцифровал себя. Стал одной копией. Забыл, что был кассетой."),
+         ("Archive: The First Archivist recorded the world because he feared it would disappear.",
+          "Archive: He digitised himself. Became a single copy. Forgot he had been a tape.")),
+        ("c55", "tape", "Что сохраняет кассета", "What a tape preserves",
+         ("Архив: Кассеты сохраняют свидетеля.", "Кот: А я?", "Ядро: Ты — шум. Ты живой."),
+         ("Archive: The tapes preserve the witness.", "Kitty: What about me?", "Core: You're the noise. You're alive.")),
+    ),
+    79: (
+        ("c72", "tape", "Последняя строка", "The last line",
+         ("Архив: Последнюю запись может оставить только хранитель.",
+          "Кот: Оставь мне свободную строку.", "Архив: Это не по протоколу.", "Кот: Я знаю."),
+         ("Archive: Only a keeper can leave the last recording.",
+          "Kitty: Leave me a blank line.", "Archive: That's against protocol.", "Kitty: I know.")),
+    ),
+}

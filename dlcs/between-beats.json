@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "rooms": [
+    {
+      "platforms": [[24,442,168],[255,410,142],[468,450,148],[691,403,139],[886,441,138]],
+      "item": [503,420],
+      "title": ["Ремонтная вышка", "The maintenance tower"],
+      "lines": ["Кот: На радиоприёмнике две шкалы. Одна размечена секундами. Другая — вдохами.", "Kitty: The radio has two scales. One is marked in seconds. The other in breaths."],
+      "object": ["Карманное радио", "Pocket radio"],
+      "note": ["Кто-то слушал прогулки космонавтов с планеты 42. Сейчас приёмник ловит ровное дыхание.", "Someone used to listen to spacewalks from Planet 42. Now the radio picks up steady breathing."]
+    },
+    {
+      "platforms": [[24,434,155],[239,384,145],[459,358,146],[675,420,115],[856,459,168]],
+      "item": [501,329],
+      "title": ["Между ударами", "Between beats"],
+      "lines": ["Ядро: Это сигнал твоего тела. Машина задерживает импульсы, чтобы ты не проснулся между сеансами.", "Core: That's a signal from your body. The machine delays each pulse so you can't wake between sessions."],
+      "object": ["Кассета с красной полоской", "Red-striped cassette"],
+      "note": ["На кассете три секунды фонового шума. Посередине слышно, как кто-то отсоединяет кабель.", "The tape has three seconds of room noise. Halfway through, someone unplugs a cable."]
+    },
+    {
+      "platforms": [[21,443,161],[239,410,118],[420,379,142],[629,405,127],[821,437,203]],
+      "item": [660,376],
+      "title": ["Ручной режим", "Manual override"],
+      "lines": ["Эхо: Жди паузу после второго щелчка. Поменяй направление записи. Если услышишь своё дыхание без задержки, сработало.", "Echo: Wait for the pause after the second click. Reverse the tape. If you hear your breathing without a delay, it worked."],
+      "object": ["Ключ с двумя насечками", "Twice-notched key"],
+      "note": ["На бумажной бирке написано «Резерв». Под словом — отпечаток пальца, похожий на твой.", "The paper tag reads ‘Spare’. Underneath, there's a fingerprint that looks like yours."]
+    }
+  ]
+}

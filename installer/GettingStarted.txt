@@ -1,0 +1,13 @@
+﻿KITTY MEMORY LEAP
+
+Сохранение: выстрели в кассету. Она запомнит место, откуда ты выстрелил.
+Возрождение: R. Назначения клавиш можно изменить в настройках.
+В главном меню есть проверка обновлений через GitHub Releases.
+Если игра установлена для всех пользователей в Program Files, для обновления
+запусти новый мастер установки с правами администратора.
+Сохранения хранятся в %APPDATA%\KittyMemoryLeap. Удаление игры их сохраняет.
+
+Shoot a tape to save your firing position. Press R to respawn.
+Use Settings to change key bindings.
+For an all-users installation, run the new installer to update Program Files.
+Uninstall leaves the saves in %APPDATA%\KittyMemoryLeap.
