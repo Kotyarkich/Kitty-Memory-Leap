@@ -38,7 +38,7 @@ try {
         if ($LASTEXITCODE -or -not ($smoke -contains 'Godot bootstrap scene and attribution OK')) {
             throw 'Godot smoke failed'
         }
-        $slice = & $Godot --headless --path $project --quit-after 2000 -- --slice-test
+        $slice = & $Godot --headless --path $project --fixed-fps 60 --quit-after 1800 -- --slice-test
         $slice
         if ($LASTEXITCODE -or -not ($slice -contains 'Godot 2.5D slice smoke OK')) {
             throw '2.5D gameplay smoke failed'
