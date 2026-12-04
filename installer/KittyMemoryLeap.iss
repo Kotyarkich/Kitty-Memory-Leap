@@ -13,8 +13,13 @@
 
 #endif
 
+#ifdef SliceBuild
+#define GameName "Kitty Memory Leap 2.5D"
+#define StartMenuFolder "KotyarkichDev\Kitty Memory Leap 2.5D"
+#else
 #define GameName "Kitty Memory Leap"
 #define StartMenuFolder "KotyarkichDev\Kitty Memory Leap"
+#endif
 #define GameExe "KittyMemoryLeap.exe"
 #ifdef NetworkArchive
 #define DownloadAsset "KittyMemoryLeapGame.zip"
@@ -34,7 +39,11 @@
 #endif
 
 [Setup]
+#ifdef SliceBuild
+AppId={{1CB059CB-613F-4F7C-9EB2-A32AE7612409}
+#else
 AppId={{F9E74957-FA6B-476A-A266-4BD7B364FD9C}
+#endif
 AppName={#GameName}
 AppVerName={#GameName}
 #ifdef UniversalInstaller
@@ -45,7 +54,7 @@ AppVersion={#GameVersion}
 AppPublisher=KotyarkichDev
 AppPublisherURL=https://kotyarkichdev.itch.io/kitty-memory-leap
 AppCopyright=© 2026 KotyarkichDev
-UninstallDisplayName=Kitty: Memory Leap — KotyarkichDev
+UninstallDisplayName={#GameName} — KotyarkichDev
 LicenseFile=..\pygame-legacy\LICENSE.txt
 AppSupportURL={#Repository}/issues
 AppUpdatesURL={#Repository}/releases/latest
@@ -76,7 +85,11 @@ SolidCompression=yes
 OutputDir=..\installer-release
 VersionInfoVersion=1.0.0.0
 #else
+#ifdef SliceBuild
+OutputDir=..\build\release-2.5d
+#else
 OutputDir=..\release-{#GameVersion}
+#endif
 VersionInfoVersion={#GameVersion}.0
 #endif
 #ifdef NetworkArchive
@@ -84,7 +97,11 @@ OutputBaseFilename=KittyMemoryLeapNetworkSetup
 ArchiveExtraction=full
 DisableWelcomePage=no
 #else
+#ifdef SliceBuild
+OutputBaseFilename=KittyMemoryLeap2.5DInstaller
+#else
 OutputBaseFilename=KittyMemoryLeapInstaller
+#endif
 #endif
 VersionInfoCompany=KotyarkichDev
 VersionInfoCopyright=© 2026 KotyarkichDev
@@ -221,14 +238,18 @@ ru.InvalidRelease=Не удалось проверить версию и SHA-256
 en.InvalidRelease=Unable to verify the GitHub release version and SHA-256.
 
 [Code]
+#ifndef SliceBuild
 #include "OfficialDLC.iss"
+#endif
 
 var
   InstalledBadge: TNewStaticText;
 
 procedure InitializeWizard;
 begin
+#ifndef SliceBuild
   InitializeDlc;
+#endif
   InstalledBadge := TNewStaticText.Create(WizardForm);
   InstalledBadge.Parent := WizardForm.ComponentsList.Parent;
   InstalledBadge.Caption := CustomMessage('InstalledBadge');
@@ -257,7 +278,9 @@ var
 begin
   if PageID = wpSelectComponents then begin
     InstalledBadge.Visible := GetInstalledGameVersion(Version);
+#ifndef SliceBuild
     LoadDlcCatalog;
+#endif
   end;
 end;
 
@@ -276,6 +299,7 @@ begin
   RegisterExtraCloseApplicationsResource(False, ExpandConstant('{app}\game\{#GameExe}'));
 end;
 
+#ifndef SliceBuild
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   LegacyPath: String;
@@ -289,6 +313,7 @@ begin
         RestartReplace(LegacyPath, '');
   end;
 end;
+#endif
 
 function CreateStartMenuShortcut: Boolean;
 begin
@@ -311,13 +336,27 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   CurrentVersion, ReleaseVersion: Int64;
+#ifndef SliceBuild
   Page: TDownloadWizardPage;
+#endif
 begin
   Result := '';
+#ifdef SliceBuild
+  if (FileExists(ExpandConstant('{app}\{#GameExe}')) or
+      FileExists(ExpandConstant('{app}\game\{#GameExe}'))) and
+     not FileExists(ExpandConstant('{app}\game\KittyDiscordPresence.exe')) then begin
+    if ActiveLanguage = 'ru' then
+      Result := 'Выберите отдельную папку для версии 2.5D.'
+    else
+      Result := 'Choose a separate directory for the 2.5D edition.';
+    Exit;
+  end;
+#endif
   if GetInstalledGameVersion(CurrentVersion) and
      StrToVersion('{#GameVersion}.0', ReleaseVersion) and
      (ComparePackedVersion(CurrentVersion, ReleaseVersion) > 0) then
     Result := CustomMessage('NewerVersion');
+#ifndef SliceBuild
   if (Result <> '') or not SelectedDlc then Exit;
   if not ForceDirectories(ExpandConstant('{tmp}\kitty-dlc-staging')) then begin
     Result := CustomMessage('InvalidDlcCatalog');
@@ -334,6 +373,7 @@ begin
   finally
     Page.Hide;
   end;
+#endif
 end;
 
 

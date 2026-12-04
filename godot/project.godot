@@ -3,12 +3,18 @@ config_version=5
 [application]
 config/name="Kitty: Memory Leap"
 config/description="Kitty: Memory Leap by KotyarkichDev"
-config/version="1.0.0-dev"
+config/version="1.0.0"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="Kitty Memory Leap 2.5D"
 run/main_scene="res://bootstrap.tscn"
 config/features=PackedStringArray("4.3", "Forward Plus")
 config/icon="res://assets/logo_kotyarkichdev.png"
 config/windows_native_icon="res://assets/icon.ico"
 boot_splash/bg_color=Color(0.036,0.053,0.073,1)
+
+[autoload]
+SliceProfile="*res://slice_profile.gd"
+DiscordRPC="*res://discord_rpc.gd"
 
 [display]
 window/size/viewport_width=640
@@ -24,13 +30,21 @@ anti_aliasing/quality/msaa_3d=2
 textures/canvas_textures/default_texture_filter=0
 
 [input]
+shoot={
+"deadzone": 0.3,
+"events": [Object(InputEventKey,"physical_keycode":67)]
+}
+restart={
+"deadzone": 0.3,
+"events": [Object(InputEventKey,"physical_keycode":82)]
+}
 move_left={
 "deadzone": 0.3,
-"events": [Object(InputEventKey,"physical_keycode":4194321), Object(InputEventKey,"physical_keycode":65)]
+"events": [Object(InputEventKey,"physical_keycode":4194319), Object(InputEventKey,"physical_keycode":65)]
 }
 move_right={
 "deadzone": 0.3,
-"events": [Object(InputEventKey,"physical_keycode":4194323), Object(InputEventKey,"physical_keycode":68)]
+"events": [Object(InputEventKey,"physical_keycode":4194321), Object(InputEventKey,"physical_keycode":68)]
 }
 jump={
 "deadzone": 0.3,

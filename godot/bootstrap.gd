@@ -6,6 +6,7 @@ const MINT := Color("#8ddacb")
 const GOLD := Color("#dcaf81")
 const DIM := Color("#a7b8c4")
 const MenuWorld := preload("res://menu_world.gd")
+const Run := preload("res://archive_run.gd")
 
 var stage: MenuWorld
 var canvas: CanvasLayer
@@ -13,16 +14,19 @@ var splash: ColorRect
 var status: Label
 var settings: VBoxContainer
 var menu: VBoxContainer
+var run: Run
+var key_action := ""
 
 func _ready() -> void:
 	get_window().title = "Kitty: Memory Leap — by " + AUTHOR
 	stage = MenuWorld.new()
 	add_child(stage)
 	_make_interface()
+	_apply_options()
 	var args := OS.get_cmdline_user_args()
 	if "--smoke-test" in args:
 		var valid: bool = (stage.camera is Camera3D and stage.cat is Sprite3D
-			and stage.environment.glow_enabled and stage.optics.dof_blur_far_enabled
+			and stage.camera.fov == 35.0
 			and get_window().title.ends_with(AUTHOR)
 			and InputMap.has_action("jump") and not InputMap.action_get_events("jump").is_empty())
 		if valid:
@@ -30,11 +34,28 @@ func _ready() -> void:
 		get_tree().quit(0 if valid else 1)
 		return
 	for arg in args:
+		if arg == "--slice-test":
+			_start_run()
+			await preload("res://tests/slice_smoke.gd").run(self, run)
+			return
 		if arg.begins_with("--capture="):
 			stage.fixed_camera = true
 			_capture(arg.trim_prefix("--capture="))
 			return
+		if arg.begins_with("--capture-desktop=") or arg.begins_with("--capture-arena="):
+			SliceProfile.progress = SliceProfile.EMPTY_SLOT.duplicate()
+			_start_run()
+			run._finish_story()
+			if arg.begins_with("--capture-arena="):
+				run._open_room(true)
+				run._resume("boss")
+			_capture(arg.get_slice("=",1))
+			return
 	_show_splash()
+	DiscordRPC.configure(int(SliceProfile.settings.presence))
+
+func _tr(ru: String, en: String) -> String:
+	return SliceProfile.local(ru,en)
 
 func _label(parent: Control, value: String, size: int, color: Color, pos: Vector2) -> Label:
 	var label := Label.new()
@@ -55,7 +76,7 @@ func _style(bg: Color, edge: Color) -> StyleBoxFlat:
 	style.content_margin_left = 13
 	return style
 
-func _button(parent: VBoxContainer, caption: String, action: Callable) -> Button:
+func _button(parent: BoxContainer, caption: String, action: Callable) -> Button:
 	var button := Button.new()
 	button.text = caption
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -94,45 +115,148 @@ void fragment() {
 	var material := ShaderMaterial.new()
 	material.shader = shader
 	scrim.material = material
-	_label(ui, "М У Р Л Ы К О С   /   А Р Х И В", 9, MINT, Vector2(38,44))
+	_label(ui, _tr("МУРЛЫКОС / АРХИВ","PURR OS / ARCHIVE"), 9, MINT, Vector2(38,44))
 	_label(ui, "KITTY:", 21, GOLD, Vector2(37,66))
 	var title := _label(ui, "MEMORY LEAP", 34, CREAM, Vector2(36,91))
 	title.add_theme_color_override("font_shadow_color",Color("#080e17"))
 	title.add_theme_constant_override("shadow_offset_y",2)
-	_label(ui, "СИГНАЛ ИЗ ГЛУБИНЫ", 12, DIM, Vector2(39,143))
+	_label(ui, _tr("СИГНАЛ ИЗ ГЛУБИНЫ", "THE SIGNAL BELOW"), 12, DIM, Vector2(39,143))
 	menu = VBoxContainer.new()
 	menu.position = Vector2(38,177)
 	menu.add_theme_constant_override("separation", 6)
 	ui.add_child(menu)
-	var first := _button(menu,"Рабочий стол", _show_slice_info)
-	_button(menu,"Настройки видео", _show_settings)
-	_button(menu,"Выйти", get_tree().quit)
+	var title_play := _tr("Продолжить", "Continue") if SliceProfile.progress.letter else _tr("Рабочий стол", "Desktop")
+	var first := _button(menu,title_play, _start_run)
+	_button(menu,_tr("Настройки", "Settings"), _show_settings)
+	_button(menu,_tr("Выйти", "Quit"), get_tree().quit)
 	status = _label(ui, "", 11, MINT, Vector2(39,291))
-	_label(ui, "© 2026 KotyarkichDev   /   1.0.0-dev", 10, DIM, Vector2(39,329))
-	_label(ui, "РАБОЧИЙ СТОЛ", 9, GOLD, Vector2(508,328))
+	_label(ui, "© 2026 KotyarkichDev   /   " + str(ProjectSettings.get_setting("application/config/version")), 10, DIM, Vector2(39,329))
+	_label(ui, _tr("РАБОЧИЙ СТОЛ","DESKTOP"), 9, GOLD, Vector2(508,328))
 	first.grab_focus()
 
-func _show_slice_info() -> void:
-	status.text = "Проходимый пролог появится на этапе Э4."
+func _start_run() -> void:
+	stage.hide()
+	stage.set_process(false)
+	canvas.hide()
+	run = Run.new()
+	add_child(run)
+	run.exited.connect(_return_to_menu, CONNECT_DEFERRED)
+	run.presence_changed.connect(DiscordRPC.update_state)
+	run.present(SliceProfile)
+
+func _return_to_menu() -> void:
+	remove_child(run)
+	run.queue_free()
+	stage.show()
+	stage.set_process(true)
+	stage.camera.make_current()
+	canvas.show()
+	DiscordRPC.update_state("menu")
+	menu.get_child(0).text = _tr("Продолжить", "Continue") if SliceProfile.progress.letter else _tr("Рабочий стол", "Desktop")
+	menu.get_child(0).grab_focus()
 
 func _show_settings() -> void:
 	menu.visible = false
 	status.text = ""
-	if settings == null:
-		settings = VBoxContainer.new()
-		settings.position = menu.position
-		settings.add_theme_constant_override("separation",6)
-		menu.get_parent().add_child(settings)
-		_button(settings,"Свечение", func(): stage.environment.glow_enabled = not stage.environment.glow_enabled)
-		_button(settings,"Глубина резкости", func():
-			stage.optics.dof_blur_far_enabled = not stage.optics.dof_blur_far_enabled
-			stage.optics.dof_blur_near_enabled = stage.optics.dof_blur_far_enabled)
-		_button(settings,"Назад", func():
-			settings.hide()
-			menu.show()
-			menu.get_child(0).grab_focus())
-	settings.show()
-	settings.get_child(0).grab_focus()
+	if is_instance_valid(settings):
+		settings.hide()
+		settings.queue_free()
+	settings = VBoxContainer.new()
+	settings.position = Vector2(38,162)
+	settings.add_theme_constant_override("separation",4)
+	menu.get_parent().add_child(settings)
+	var slots := _tr("Ячейка ", "Slot ") + str(SliceProfile.slot)
+	var audio := _tr("Громкость ", "Volume ") + str(SliceProfile.settings.volume) + "%"
+	var sizes := ["960 × 540", "1280 × 720", "1600 × 900"]
+	_row([[_toggle_caption("glow", _tr("Свечение", "Bloom")), func(): _toggle("glow")],
+		[_toggle_caption("dof", "DOF"), func(): _toggle("dof")],
+		[_toggle_caption("ssao", "SSAO"), func(): _toggle("ssao")]])
+	_row([[audio, func(): _cycle("volume",25,125)], [sizes[int(SliceProfile.settings.resolution)], func(): _cycle("resolution",1,3)],
+		[_tr("Язык · RU", "Language · EN"), _change_language]])
+	_row([[_key_caption("jump", _tr("Прыжок", "Jump")), func(): _await_key("jump")],
+		[_key_caption("shoot", _tr("Выстрел", "Fire")), func(): _await_key("shoot")],
+		[slots, _choose_slot]])
+	var discord_modes := [_tr("Выкл.", "Off"), _tr("Базовое", "Basic"), _tr("Подробно", "Detailed")]
+	_row([["Discord · " + discord_modes[int(SliceProfile.settings.presence)], func(): _cycle("presence",1,3)],
+		[_tr("Назад", "Back"), func():
+		settings.hide()
+		menu.show()
+		menu.get_child(0).grab_focus()]])
+	settings.get_child(0).get_child(0).grab_focus()
+
+func _row(options: Array) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 5)
+	settings.add_child(row)
+	for option in options:
+		var button := _button(row, option[0], option[1])
+		button.custom_minimum_size = Vector2(146, 31)
+
+func _toggle_caption(key: String, caption: String) -> String:
+	return caption + ("  ●" if SliceProfile.settings[key] else "  ○")
+
+func _toggle(key: String) -> void:
+	SliceProfile.settings[key] = not SliceProfile.settings[key]
+	_save_options()
+
+func _cycle(key: String, step: int, limit: int) -> void:
+	SliceProfile.settings[key] = (int(SliceProfile.settings[key])+step) % limit
+	_save_options()
+
+func _save_options() -> void:
+	SliceProfile.save_settings()
+	_apply_options()
+	DiscordRPC.configure(int(SliceProfile.settings.presence))
+	_show_settings()
+
+func _apply_options() -> void:
+	stage.environment.glow_enabled = SliceProfile.settings.glow
+	stage.environment.ssao_enabled = SliceProfile.settings.ssao
+	stage.optics.dof_blur_far_enabled = SliceProfile.settings.dof
+	stage.optics.dof_blur_near_enabled = SliceProfile.settings.dof
+	SliceProfile.apply()
+
+func _change_language() -> void:
+	SliceProfile.settings.lang = "en" if SliceProfile.settings.lang == "ru" else "ru"
+	SliceProfile.save_settings()
+	DiscordRPC.configure(int(SliceProfile.settings.presence))
+	_rebuild_menu()
+
+func _choose_slot() -> void:
+	SliceProfile.load_slot(SliceProfile.slot % 3 + 1)
+	_rebuild_menu()
+
+func _rebuild_menu() -> void:
+	canvas.hide()
+	canvas.queue_free()
+	settings = null
+	_make_interface()
+	_show_settings()
+
+func _key_caption(action: String, caption: String) -> String:
+	return caption + " · " + OS.get_keycode_string(int(SliceProfile.settings[action]))
+
+func _await_key(action: String) -> void:
+	key_action = action
+	status.position.y = 311
+	status.text = _tr("Нажмите новую клавишу. Esc — отмена.", "Press a new key. Esc cancels.")
+	for row in settings.get_children():
+		for button in row.get_children():
+			button.disabled = true
+
+func _input(event: InputEvent) -> void:
+	if key_action.is_empty() or not event is InputEventKey or not event.pressed or event.echo:
+		return
+	get_viewport().set_input_as_handled()
+	var code: Key = event.physical_keycode
+	if code not in [KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_A, KEY_D, KEY_E, KEY_R, KEY_S, KEY_X, KEY_LEFT, KEY_RIGHT]:
+		var other := "shoot" if key_action == "jump" else "jump"
+		if code != int(SliceProfile.settings[other]) and not (key_action == "shoot" and code == KEY_SPACE):
+			SliceProfile.settings[key_action] = code
+			SliceProfile.set_key(key_action, KEY_SPACE if key_action == "jump" else KEY_NONE)
+			SliceProfile.save_settings()
+	key_action = ""
+	_show_settings()
 
 func _show_splash() -> void:
 	splash = ColorRect.new()

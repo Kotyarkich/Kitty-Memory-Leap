@@ -1,0 +1,11 @@
+{
+  "platforms": [
+    {"x": 0, "y": -0.35, "width": 5.8, "name": "BOOT"},
+    {"x": 5.0, "y": 0.42, "width": 2.6, "name": "CACHE"},
+    {"x": 8.6, "y": 1.27, "width": 2.5, "name": "INBOX"},
+    {"x": 12.3, "y": 0.47, "width": 2.8, "name": "RELAY"},
+    {"x": 17.3, "y": -0.35, "width": 4.6, "name": "BACKUP"}
+  ],
+  "letter": [8.6, 1.92],
+  "exit": [18.8, 0.65]
+}

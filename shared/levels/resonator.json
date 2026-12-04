@@ -1,0 +1,8 @@
+{
+  "platforms": [
+    {"x": 0, "y": -0.35, "width": 16.4, "name": "RETURN BUS"},
+    {"x": -4.3, "y": 1.08, "width": 2.5, "name": "L"},
+    {"x": 0.4, "y": 1.95, "width": 2.4, "name": "SYNC"},
+    {"x": 4.8, "y": 1.08, "width": 2.5, "name": "R"}
+  ]
+}
