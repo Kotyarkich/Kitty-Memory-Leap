@@ -14,8 +14,9 @@
 #endif
 
 #ifdef SliceBuild
-#define GameName "Kitty Memory Leap 2.5D"
-#define StartMenuFolder "KotyarkichDev\Kitty Memory Leap 2.5D"
+#define GameName "A Letter Dated Tomorrow"
+#define StartMenuFolder "KotyarkichDev\A Letter Dated Tomorrow"
+#define PreviousSliceName "Kitty Memory Leap 2.5D"
 #else
 #define GameName "Kitty Memory Leap"
 #define StartMenuFolder "KotyarkichDev\Kitty Memory Leap"
@@ -55,9 +56,14 @@ AppPublisher=KotyarkichDev
 AppPublisherURL=https://kotyarkichdev.itch.io/kitty-memory-leap
 AppCopyright=© 2026 KotyarkichDev
 UninstallDisplayName={#GameName} - KotyarkichDev
-LicenseFile=..\pygame-legacy\LICENSE.txt
 AppSupportURL={#Repository}/issues
+#ifdef SliceBuild
+LicenseFile=..\docs\LICENSE.txt
+AppUpdatesURL={#Repository}/releases
+#else
+LicenseFile=..\pygame-legacy\LICENSE.txt
 AppUpdatesURL={#Repository}/releases/latest
+#endif
 DefaultDirName={autopf}\{#GameName}
 DefaultGroupName={#StartMenuFolder}
 DisableDirPage=no
@@ -105,7 +111,8 @@ OutputBaseFilename=KittyMemoryLeapInstaller
 #endif
 VersionInfoCompany=KotyarkichDev
 VersionInfoCopyright=© 2026 KotyarkichDev
-VersionInfoDescription=Kitty Memory Leap Installation Wizard
+VersionInfoDescription={#GameName} Installation Wizard
+VersionInfoProductName={#GameName}
 CloseApplications=yes
 CloseApplicationsFilter=*.exe
 RestartApplications=no
@@ -148,10 +155,16 @@ Name: "{app}\dlcs"; Flags: uninsneveruninstall
 Name: "{app}\mods"; Flags: uninsneveruninstall
 
 [Files]
+#ifdef SliceBuild
+Source: "..\docs\LICENSE.txt"; DestDir: "{app}"; Components: game; Flags: ignoreversion
+Source: "{#StandaloneDir}\README.txt"; DestDir: "{app}"; Components: game; Flags: ignoreversion
+Source: "{#StandaloneDir}\CREDITS.txt"; DestDir: "{app}"; Components: game; Flags: ignoreversion
+#else
 Source: "{tmp}\kitty-dlc-staging\*.json"; DestDir: "{app}\dlcs"; Flags: external skipifsourcedoesntexist ignoreversion
 Source: "..\pygame-legacy\LICENSE.txt"; DestDir: "{app}"; Components: game; Flags: ignoreversion
 Source: "..\pygame-legacy\README.txt"; DestDir: "{app}"; Components: game; Flags: ignoreversion
 Source: "..\pygame-legacy\CREDITS.txt"; DestDir: "{app}"; Components: game; Flags: ignoreversion
+#endif
 #ifdef NetworkArchive
 Source: "{tmp}\{#DownloadAsset}"; DestDir: "{app}\game"; Components: game; Flags: external extractarchive ignoreversion recursesubdirs createallsubdirs
 #else
@@ -171,6 +184,11 @@ Source: "{#Repository}{#DlcRelease}"; DestDir: "{app}\dlcs"; DestName: "{#DlcFil
 
 [InstallDelete]
 Type: files; Name: "{autostartup}\{#GameName}.lnk"
+#ifdef SliceBuild
+Type: files; Name: "{autodesktop}\{#PreviousSliceName}.lnk"; Check: UpgradingSliceInstallation
+Type: files; Name: "{autoprograms}\KotyarkichDev\{#PreviousSliceName}\{#PreviousSliceName} (KotyarkichDev).lnk"; Check: UpgradingSliceInstallation
+Type: dirifempty; Name: "{autoprograms}\KotyarkichDev\{#PreviousSliceName}"; Check: UpgradingSliceInstallation
+#endif
 
 [Icons]
 Name: "{autoprograms}\{#StartMenuFolder}\{#GameName} (KotyarkichDev)"; Filename: "{app}\game\{#GameExe}"; WorkingDir: "{app}\game"; Check: CreateStartMenuShortcut
@@ -181,10 +199,15 @@ Filename: "{app}\game\{#GameExe}"; Description: "{cm:LaunchProgram,{#GameName}}"
 Filename: "{app}\game\{#GameExe}"; Parameters: "--cleanup-update ""{srcexe}"""; WorkingDir: "{app}\game"; Flags: nowait skipifnotsilent runasoriginaluser; Check: IsGameUpdate
 
 [Messages]
-ru.WelcomeLabel1=Установка Kitty Memory Leap
-en.WelcomeLabel1=Install Kitty Memory Leap
+ru.WelcomeLabel1=Установка {#GameName}
+en.WelcomeLabel1=Install {#GameName}
+#ifdef SliceBuild
+ru.WelcomeLabel2=Приключение от KotyarkichDev.%n%nВыберите папку установки и ярлыки.
+en.WelcomeLabel2=An adventure by KotyarkichDev.%n%nChoose the installation folder and shortcuts.
+#else
 ru.WelcomeLabel2=Платформер от KotyarkichDev.%n%nВыберите папку установки, ярлыки и доступные дополнения.
 en.WelcomeLabel2=A platformer by KotyarkichDev.%n%nChoose the installation folder, shortcuts, and available add-ons.
+#endif
 ru.WizardSelectComponents=Выборочная установка
 en.WizardSelectComponents=Custom installation
 ru.SelectComponentsDesc=Основная игра и дополнения
@@ -193,16 +216,16 @@ ru.SelectComponentsLabel2=Отметьте дополнения, которые 
 en.SelectComponentsLabel2=Select any add-ons you want to install.
 ru.SelectStartMenuFolderDesc=Ярлык в меню «Пуск»
 en.SelectStartMenuFolderDesc=Start Menu shortcut
-ru.SelectStartMenuFolderLabel3=Ярлык будет в папке KotyarkichDev → Kitty Memory Leap.
-en.SelectStartMenuFolderLabel3=The shortcut will appear under KotyarkichDev → Kitty Memory Leap.
+ru.SelectStartMenuFolderLabel3=Ярлык будет в папке KotyarkichDev → {#GameName}.
+en.SelectStartMenuFolderLabel3=The shortcut will appear under KotyarkichDev → {#GameName}.
 ru.SelectStartMenuFolderBrowseLabel=Если ярлык не нужен, отметьте флажок внизу.
 en.SelectStartMenuFolderBrowseLabel=Use the checkbox below to skip creating the shortcut.
 
 [CustomMessages]
 ru.InstalledBadge=Установлено
 en.InstalledBadge=Installed
-ru.ReinstallPrompt=Kitty Memory Leap уже установлена в выбранной папке. Хотите переустановить игру?
-en.ReinstallPrompt=Kitty Memory Leap is already installed in the selected folder. Do you want to reinstall it?
+ru.ReinstallPrompt=Игра {#GameName} уже установлена в выбранной папке. Хотите переустановить её?
+en.ReinstallPrompt={#GameName} is already installed in the selected folder. Do you want to reinstall it?
 ru.NoDlc=Доступных DLC пока нет.
 en.NoDlc=No DLC is available yet.
 ru.DlcChoices=Выберите дополнения
@@ -230,8 +253,8 @@ en.CustomInstallation=Custom installation
 ru.NewerVersion=В выбранной папке уже установлена более новая версия игры.
 en.NewerVersion=A newer version of the game is already installed in this folder.
 
-ru.DownloadTitle=Загрузка Kitty Memory Leap
-en.DownloadTitle=Downloading Kitty Memory Leap
+ru.DownloadTitle=Загрузка {#GameName}
+en.DownloadTitle=Downloading {#GameName}
 ru.DownloadDescription=Мастер получает последний релиз с GitHub.
 en.DownloadDescription=Setup is fetching the latest GitHub release.
 ru.InvalidRelease=Не удалось проверить версию и SHA-256 релиза GitHub.
@@ -271,6 +294,13 @@ begin
   if not Result then
     Result := GetPackedVersion(ExpandConstant('{app}\{#GameExe}'), Version);
 end;
+
+#ifdef SliceBuild
+function UpgradingSliceInstallation: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{app}\game\KittyDiscordPresence.exe'));
+end;
+#endif
 
 procedure CurPageChanged(PageID: Integer);
 var
@@ -344,11 +374,11 @@ begin
 #ifdef SliceBuild
   if (FileExists(ExpandConstant('{app}\{#GameExe}')) or
       FileExists(ExpandConstant('{app}\game\{#GameExe}'))) and
-     not FileExists(ExpandConstant('{app}\game\KittyDiscordPresence.exe')) then begin
+     not UpgradingSliceInstallation then begin
     if ActiveLanguage = 'ru' then
-      Result := 'Выберите отдельную папку для версии 2.5D.'
+      Result := 'Выберите отдельную папку для {#GameName}.'
     else
-      Result := 'Choose a separate directory for the 2.5D edition.';
+      Result := 'Choose a separate directory for {#GameName}.';
     Exit;
   end;
 #endif

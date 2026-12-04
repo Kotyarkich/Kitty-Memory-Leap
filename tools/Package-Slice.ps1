@@ -22,6 +22,10 @@ try {
         if (!(Test-Path (Join-Path $staging $license))) { throw "Missing Godot notice $license" }
     }
     Copy-Item docs/LICENSE.txt (Join-Path $staging 'Kitty-LICENSE.txt')
+    foreach ($document in @('README.txt','CREDITS.txt')) {
+        (Get-Content -Raw -Encoding utf8 (Join-Path 'pygame-legacy' $document)).Replace('Kitty: Memory Leap', 'A Letter Dated Tomorrow') |
+            Set-Content -NoNewline -Encoding utf8 (Join-Path $staging $document)
+    }
     & $Godot --headless --path godot --editor --import
     if ($LASTEXITCODE) { throw 'Godot asset import failed' }
     $game = Join-Path $staging 'KittyMemoryLeap.exe'
