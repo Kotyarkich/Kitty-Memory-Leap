@@ -8,7 +8,7 @@ using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
 
-[assembly: AssemblyTitle("Kitty Memory Leap Discord Rich Presence")]
+[assembly: AssemblyTitle("A Letter Dated Tomorrow Discord Rich Presence")]
 [assembly: AssemblyCompany("KotyarkichDev")]
 [assembly: AssemblyCopyright("© 2026 KotyarkichDev")]
 

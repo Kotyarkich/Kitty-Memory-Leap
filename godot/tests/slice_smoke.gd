@@ -13,7 +13,12 @@ static func run(root: Node, game: Node) -> void:
 	right.physical_keycode = KEY_RIGHT
 	if not InputMap.event_is_action(right,"move_right") or InputMap.event_is_action(right,"move_left"):
 		errors.append("Physical arrow binding is wrong")
-	game._finish_story()
+	var mouse := InputEventMouseButton.new()
+	mouse.button_index = MOUSE_BUTTON_LEFT
+	if not InputMap.event_is_action(mouse,"shoot"):
+		errors.append("Left mouse is not the default fire binding")
+	if game.scene != "tutorial" or not world.tutorial:
+		errors.append("A new slot must start at the tutorial")
 	await frames(tree, 15)
 	var x: float = world.player.position.x
 	Input.action_press("move_right")
@@ -24,6 +29,29 @@ static func run(root: Node, game: Node) -> void:
 	Input.action_release("move_right")
 	if world.player.position.x <= x + 0.8 or world.player.position.y <= 0.9 or world.player.position.z != 0.0:
 		errors.append("Player movement, jump, or plane lock failed")
+	world.player.reset_at(Vector3(1.7,0.35,0))
+	game._unhandled_input(press("interact"))
+	if game.scene != "story" or not game.terminal_read:
+		errors.append("Tutorial terminal dialogue failed")
+	game._finish_story()
+	world.player.reset_at(Vector3(2.9,0.34,0))
+	await frames(tree, 8)
+	for platform in [Vector2(7.4,0.53),Vector2(10.8,1.54)]:
+		await jump_to(tree,world.player,platform.x)
+		if absf(world.player.position.x-platform.x) > 1.0 or absf(world.player.position.y-platform.y-0.33) > 0.12:
+			errors.append("Tutorial jump cannot reach platform %.1f" % platform.x)
+	world.player.reset_at(Vector3(15.2,0.77,0))
+	await frames(tree,20)
+	for contact in world.contacts:
+		game._fire_at(world.camera.unproject_position(contact.position))
+		await frames(tree,24)
+	if game.contact_hits != 3 or not game.tutorial_wave:
+		errors.append("Mouse aim or training relay failed")
+	world.player.reset_at(Vector3(23.2,0.76,0))
+	game._unhandled_input(press("interact"))
+	if game.scene != "desktop" or profile.progress.checkpoint != "desktop":
+		errors.append("Tutorial exit did not save the Desktop checkpoint")
+		game._open_room(false)
 	world.player.reset_at(Vector3(1.9, 0.34, 0))
 	await frames(tree, 5)
 	for destination in [Vector2(5.0,0.77), Vector2(8.6,1.62), Vector2(12.3,0.82), Vector2(17.3,0)]:
@@ -52,9 +80,15 @@ static func run(root: Node, game: Node) -> void:
 		if mark.remaining < 0.6:
 			errors.append("Boss warning shorter than 600 milliseconds")
 	game._clear_projectiles()
-	Input.action_press("shoot")
-	await frames(tree, 95)
-	Input.action_release("shoot")
+	await frames(tree,15)
+	var above: Vector3 = world.player.position + Vector3.UP * 3.0
+	game._fire_at(world.camera.unproject_position(above))
+	if game.shots.is_empty() or absf(game.shots.back().velocity.x) > 0.02:
+		errors.append("Vertical aiming still tracks the boss")
+	await frames(tree,26)
+	for i in range(3):
+		game._fire_at(world.camera.unproject_position(world.boss.position))
+		await frames(tree,31)
 	if game.hp == game.MAX_HP:
 		errors.append("Player pulse failed to reach the Resonator")
 	if game.scene == "boss":
@@ -80,6 +114,20 @@ static func run(root: Node, game: Node) -> void:
 	discord.configure(0)
 	if not "null" in FileAccess.get_file_as_string(discord.state_path):
 		errors.append("Disabling Discord did not clear activity")
+	if discord.APP_ID != "1578510303627321507":
+		errors.append("Wrong Discord app")
+	var update := root.get_node("/root/TomorrowUpdates")
+	var candidates := [
+		update_release("godot-2.5d-v1.0.8"),
+		update_release("godot-2.5d-v1.0.12"),
+		update_release("v9.0.0"),
+		update_release("godot-2.5d-v1.1.0",true),
+		update_release("godot-2.5d-v9.0.0",false,"https://example.com/installer.exe")
+	]
+	if update.select_release(candidates,"1.0.8").get("tag_name") != "godot-2.5d-v1.0.12":
+		errors.append("Update did not select the newest valid asset on its own channel")
+	if not update.select_release(candidates,"1.0.12").is_empty():
+		errors.append("Update tried to downgrade or use the stable channel")
 	for error in errors:
 		push_error(error)
 	if errors.is_empty():
@@ -111,3 +159,9 @@ static func press(action: String) -> InputEventAction:
 	event.action = action
 	event.pressed = true
 	return event
+
+static func update_release(tag: String, draft: bool = false, url: String = "") -> Dictionary:
+	const NAME := "KittyMemoryLeap2.5DInstaller.exe"
+	if url.is_empty():
+		url = "https://github.com/Kotyarkich/Kitty-Memory-Leap/releases/download/%s/%s" % [tag,NAME]
+	return {"tag_name":tag,"draft":draft,"assets":[{"name":NAME,"browser_download_url":url}]}

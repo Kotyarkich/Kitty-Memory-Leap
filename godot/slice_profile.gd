@@ -2,19 +2,27 @@ extends Node
 
 const SETTINGS_PATH := "user://settings.json"
 const SLOT_DIR := "user://saves"
-const DEFAULTS := {"lang": "ru", "glow": true, "dof": true, "ssao": true, "volume": 75, "resolution": 1, "presence": 2, "jump": KEY_Z, "shoot": KEY_C}
-const EMPTY_SLOT := {"version": 1, "checkpoint": "desktop", "letter": false, "won": false, "deaths": 0}
+const DEFAULTS := {"lang": "ru", "glow": true, "dof": true, "ssao": true, "volume": 75,
+	"resolution": 1, "presence": 2, "fullscreen": false, "auto_update": true, "slot": 1,
+	"jump": KEY_Z, "shoot": -MOUSE_BUTTON_LEFT, "move_left": KEY_A, "move_right": KEY_D,
+	"dash": KEY_X, "interact": KEY_E, "restart": KEY_R}
+const CONTROLS := ["move_left","move_right","jump","dash","shoot","interact","restart"]
+const ALTERNATES := {"move_left":KEY_LEFT,"move_right":KEY_RIGHT,"jump":KEY_SPACE}
+const EMPTY_SLOT := {"version": 1, "checkpoint": "tutorial", "letter": false, "won": false, "deaths": 0}
 
 var settings := DEFAULTS.duplicate()
 var progress := EMPTY_SLOT.duplicate()
 var slot := 1
 
 func _ready() -> void:
-	settings.merge(_read(SETTINGS_PATH), true)
-	set_key("jump", KEY_SPACE)
-	set_key("shoot")
+	var saved := _read(SETTINGS_PATH)
+	settings.merge(saved, true)
+	if not saved.has("fullscreen") and int(settings.shoot) == KEY_C:
+		settings.shoot = -MOUSE_BUTTON_LEFT
+	for action in CONTROLS:
+		set_key(action)
 	apply()
-	load_slot(1)
+	load_slot(int(settings.slot))
 
 func local(ru: String, en: String) -> String:
 	return en if settings.lang == "en" else ru
@@ -25,16 +33,40 @@ func apply() -> void:
 	AudioServer.set_bus_mute(master, int(settings.volume) <= 0)
 	if DisplayServer.get_name() != "headless":
 		var sizes := [Vector2i(960, 540), Vector2i(1280, 720), Vector2i(1600, 900)]
-		get_window().size = sizes[clampi(int(settings.resolution), 0, 2)]
+		var window := get_window()
+		var mode := Window.MODE_FULLSCREEN if settings.fullscreen else Window.MODE_WINDOWED
+		if window.mode != mode:
+			window.mode = mode
+		if mode == Window.MODE_WINDOWED:
+			window.size = sizes[clampi(int(settings.resolution), 0, 2)]
 
-func set_key(action: String, extra: Key = KEY_NONE) -> void:
+func set_key(action: String) -> void:
 	InputMap.action_erase_events(action)
-	for code in [int(settings[action]), extra]:
+	var main := int(settings[action])
+	var fallback := int(ALTERNATES.get(action, KEY_NONE))
+	for code in [main, fallback]:
 		if code == KEY_NONE:
 			continue
-		var event := InputEventKey.new()
-		event.physical_keycode = code
-		InputMap.action_add_event(action, event)
+		if code < 0:
+			var mouse := InputEventMouseButton.new()
+			mouse.button_index = -code
+			InputMap.action_add_event(action, mouse)
+		else:
+			var key := InputEventKey.new()
+			key.physical_keycode = code
+			InputMap.action_add_event(action, key)
+
+func binding_name(action: String) -> String:
+	var code := int(settings[action])
+	if code >= 0:
+		return OS.get_keycode_string(code)
+	match -code:
+		MOUSE_BUTTON_LEFT: return local("ЛКМ", "LMB")
+		MOUSE_BUTTON_RIGHT: return local("ПКМ", "RMB")
+		MOUSE_BUTTON_MIDDLE: return local("СКМ", "MMB")
+		MOUSE_BUTTON_XBUTTON1: return local("Кнопка мыши 4", "Mouse 4")
+		MOUSE_BUTTON_XBUTTON2: return local("Кнопка мыши 5", "Mouse 5")
+	return local("Мышь", "Mouse")
 
 func load_slot(index: int) -> void:
 	slot = clampi(index, 1, 3)

@@ -14,6 +14,12 @@ var grid: GridMap
 var camera_target := Vector3.ZERO
 var kick := 0.0
 var arena := false
+var tutorial := false
+var contacts: Array[MeshInstance3D] = []
+var shutters: Array[AnimatableBody3D] = []
+var relay: MeshInstance3D
+var terminal: MeshInstance3D
+var training_spawn := Vector3(-1.9,0.42,0)
 
 func _ready() -> void:
 	_make_camera()
@@ -27,8 +33,11 @@ func _ready() -> void:
 	cat.pixel_size = 0.041
 	player.sprite = cat
 
-func build_room(is_arena: bool) -> void:
+func build_room(is_arena: bool, is_tutorial: bool = false) -> void:
 	arena = is_arena
+	tutorial = is_tutorial
+	contacts.clear()
+	shutters.clear()
 	optics.dof_blur_far_distance = 16.65 if arena else 11.65
 	if is_instance_valid(room):
 		remove_child(room)
@@ -42,6 +51,12 @@ func build_room(is_arena: bool) -> void:
 	room.add_child(grid)
 	var panel := _surface(Color("#24364b") if arena else Color("#28374b"))
 	var trim := _surface(Color("#4be9de") if arena else Color("#ffbf84"), 0.85)
+	if tutorial:
+		_build_tutorial(panel, trim)
+		_build_depth()
+		player.reset_at(training_spawn)
+		camera_target = Vector3(0.8,1.35,0)
+		return
 	for platform: Dictionary in level.platforms:
 		_platform(platform, panel, trim)
 	_wall(8.3 if arena else 20.8)
@@ -58,6 +73,57 @@ func build_room(is_arena: bool) -> void:
 	_build_depth()
 	player.reset_at(Vector3(-5.9 if arena else -1.9, 0.42, 0))
 	camera_target = Vector3(0 if arena else 0.8, 1.8, 0)
+
+func _build_tutorial(panel: Material, trim: Material) -> void:
+	_wall(-3.05)
+	_wall(24.5)
+	for pieces in [
+		[0.2,-0.35,6.6,"BOOT"],
+		[5.0,-0.95,3.2,"RECOVERY"],
+		[7.4,0.18,2.4,"CACHE"],
+		[10.8,1.19,2.7,"BUFFER"],
+		[15.7,0.08,5.9,"RELAY"],
+		[21.6,0.08,5.7,"OUTBOX"]
+	]:
+		_platform({"x":pieces[0],"y":pieces[1],"width":pieces[2],"name":pieces[3]},panel,trim)
+	var teal := _surface(Color("#80eabc"),1.2)
+	terminal = _mesh(Vector3(1.7,0.66,-0.31), Vector3(0.92,0.73,0.25), panel)
+	_mesh(Vector3(1.7,0.70,-0.174),Vector3(0.69,0.38,0.026),teal)
+	_box_label("01",Vector3(1.7,0.69,-0.151),Color("#102339"))
+	_mesh(Vector3(0.0,0.09,0.0),Vector3(0.55,0.18,0.64),panel).rotation.z = 0.08
+	for n in range(2):
+		var shutter := AnimatableBody3D.new()
+		var hitbox := BoxShape3D.new()
+		hitbox.size = Vector3(0.30, 1.4, 0.85)
+		var collider := CollisionShape3D.new()
+		collider.shape = hitbox
+		shutter.add_child(collider)
+		room.add_child(shutter)
+		var frame := _mesh(Vector3.ZERO,hitbox.size,panel)
+		frame.reparent(shutter,false)
+		var light := _mesh(Vector3(0,0,0.46),Vector3(0.08,1.20,0.04),trim)
+		light.reparent(shutter,false)
+		shutter.position = Vector3(13.0,1.16+2.6*n,0.0)
+		shutters.append(shutter)
+	for at in [Vector3(16.6,1.16,0), Vector3(17.9,2.82,0), Vector3(19.0,1.91,0)]:
+		var contact := _mesh(at,Vector3(0.40,0.40,0.17),teal)
+		contact.rotation.z = PI / 4
+		_mesh(at + Vector3(0,0,-0.42),Vector3(0.58,0.58,0.31),panel).rotation.z = PI / 4
+		contacts.append(contact)
+	relay = _mesh(Vector3(19.25,2.04,0),Vector3(0.26,3.17,0.83),trim)
+	# Flight is blocked by the energized relay until all contacts have been hit.
+	var gate_body := StaticBody3D.new()
+	var gate_col := CollisionShape3D.new()
+	var gate_shape := BoxShape3D.new()
+	gate_shape.size = Vector3(0.3,10.0,0.94)
+	gate_col.shape = gate_shape
+	gate_body.add_child(gate_col)
+	relay.add_child(gate_body)
+	_box_label("01",Vector3(23.4,1.41,-0.38),Color("#fff2d7"))
+
+func open_training_relay() -> void:
+	if is_instance_valid(relay):
+		relay.queue_free()
 
 func _platform(spec: Dictionary, panel: Material, trim: Material) -> void:
 	var at := Vector3(float(spec.x), float(spec.y), 0)
@@ -178,13 +244,16 @@ func _process(delta: float) -> void:
 	if room == null:
 		return
 	time += delta
-	var focus_x := 0.0 if arena else clampf(player.position.x + 1.5, 0.7, 16.0)
+	var focus_x := 0.0 if arena else clampf(player.position.x + 1.5, 0.7, 19.3 if tutorial else 16.0)
 	camera_target = camera_target.lerp(Vector3(focus_x, 1.8 if arena else 1.35, 0), 1.0 - exp(-5.5*delta))
 	kick = move_toward(kick, 0, delta * 1.8)
 	var offset := Vector3(sin(time*83.0),sin(time*69.0),0) * kick
 	camera.position = camera_target + Vector3(0, 1.37, 15.0 if arena else 10.3) + offset
 	camera.look_at(camera_target + offset)
-	if not arena and is_instance_valid(letter):
+	if tutorial:
+		for n in range(shutters.size()):
+			shutters[n].position.y = (0.18 if n == 0 else 3.70) + (0.43 if n == 0 else -0.36) * (1.0+sin(time*1.8))
+	elif not arena and is_instance_valid(letter):
 		letter.position.y = 2.24 + sin(time*2.6)*0.09
 		if cursor.visible:
 			cursor.rotation.z += delta * 1.0

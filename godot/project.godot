@@ -1,9 +1,9 @@
 config_version=5
 
 [application]
-config/name="Kitty: Memory Leap"
-config/description="Kitty: Memory Leap by KotyarkichDev"
-config/version="1.0.0"
+config/name="A Letter Dated Tomorrow"
+config/description="A Letter Dated Tomorrow by KotyarkichDev"
+config/version="1.0.1"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Kitty Memory Leap 2.5D"
 run/main_scene="res://bootstrap.tscn"
@@ -15,6 +15,7 @@ boot_splash/bg_color=Color(0.036,0.053,0.073,1)
 [autoload]
 SliceProfile="*res://slice_profile.gd"
 DiscordRPC="*res://discord_rpc.gd"
+TomorrowUpdates="*res://tomorrow_updates.gd"
 
 [display]
 window/size/viewport_width=640
@@ -22,6 +23,7 @@ window/size/viewport_height=360
 window/size/window_width_override=1280
 window/size/window_height_override=720
 window/stretch/mode="canvas_items"
+window/stretch/aspect="keep"
 
 [rendering]
 renderer/rendering_method="forward_plus"

@@ -1,6 +1,6 @@
 extends Node
 
-const APP_ID := "1577426427911872714"
+const APP_ID := "1578510303627321507"
 const PAGE := "https://kotyarkichdev.itch.io/kitty-memory-leap"
 
 var mode := 0
@@ -29,12 +29,12 @@ func update_state(value: String, count: int = 0) -> void:
 func _publish() -> void:
 	var activity: Variant = null
 	if mode > 0:
-		activity = {"timestamps":{"start":started}, "assets":{
-			"large_image": "kitty_logo", "large_text": "Kitty: Memory Leap — by KotyarkichDev"},
-			"buttons":[{"label":SliceProfile.local("Страница игры", "Game page"),"url":PAGE}]}
+		activity = {"type":0, "timestamps":{"start":started},
+			"buttons":[{"label":SliceProfile.local("Скачать игру", "Download game"),"url":PAGE}]}
 	if mode == 2:
 		var phrases := {
 			"menu": ["В главном меню","In the main menu"],
+			"tutorial": ["Осваивает Рабочий стол","Learning the Desktop"],
 			"desktop": ["Исследует Рабочий стол","Exploring the Desktop"],
 			"boss": ["Босс: Резонатор","Boss: Resonator"],
 			"story": ["Смотрит катсцену","Watching a cutscene"],
@@ -43,7 +43,7 @@ func _publish() -> void:
 			"death": ["Смертей: %d" % deaths,"Deaths: %d" % deaths],
 			"pause": ["На паузе","Paused"]}
 		var text: Array = phrases.get(context,phrases.menu)
-		activity.details = SliceProfile.local("Глава 1 · Сигнал из глубины", "Chapter 1 · The Signal Below") if context != "menu" else text[0 if SliceProfile.settings.lang == "ru" else 1]
+		activity.details = SliceProfile.local("Глава 1 · Рабочий стол", "Chapter 1 · The Desktop") if context != "menu" else text[0 if SliceProfile.settings.lang == "ru" else 1]
 		if context != "menu":
 			activity.state = SliceProfile.local(text[0],text[1])
 	var file := FileAccess.open(state_path+".tmp", FileAccess.WRITE)
