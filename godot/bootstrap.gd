@@ -28,6 +28,7 @@ func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	if "--smoke-test" in args:
 		var valid: bool = (stage.camera is Camera3D and stage.cat is Sprite3D
+			and not ProjectSettings.get_setting("application/boot_splash/show_image")
 			and stage.camera.fov == 35.0
 			and get_window().title.ends_with(AUTHOR)
 			and InputMap.has_action("jump") and not InputMap.action_get_events("jump").is_empty())

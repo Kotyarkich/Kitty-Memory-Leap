@@ -3,14 +3,15 @@ config_version=5
 [application]
 config/name="A Letter Dated Tomorrow"
 config/description="A Letter Dated Tomorrow by KotyarkichDev"
-config/version="1.0.1"
+config/version="1.0.2"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Kitty Memory Leap 2.5D"
 run/main_scene="res://bootstrap.tscn"
 config/features=PackedStringArray("4.3", "Forward Plus")
 config/icon="res://assets/logo_kotyarkichdev.png"
 config/windows_native_icon="res://assets/icon.ico"
-boot_splash/bg_color=Color(0.036,0.053,0.073,1)
+boot_splash/show_image=false
+boot_splash/bg_color=Color(0.051,0.090,0.137,1)
 
 [autoload]
 SliceProfile="*res://slice_profile.gd"
