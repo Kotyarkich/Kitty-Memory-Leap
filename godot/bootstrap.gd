@@ -34,7 +34,7 @@ func _ready() -> void:
 		get_tree().quit(0 if valid else 1)
 		return
 	for arg in args:
-		if arg == "--slice-test":
+		if arg == "--slice-test" and OS.has_feature("editor"):
 			_start_run()
 			await preload("res://tests/slice_smoke.gd").run(self, run)
 			return
