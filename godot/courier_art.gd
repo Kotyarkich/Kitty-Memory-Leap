@@ -82,7 +82,7 @@ static func warden_sprite() -> Image:
 		image.fill_rect(Rect2i(21-width,row,width*2,1),outline)
 		if width > 2:
 			image.fill_rect(Rect2i(23-width,row,width*2-4,1),violet if row%4 else silver)
-	for side in [-1,1]:
+	for side: int in [-1,1]:
 		for row in range(7):
 			var x := 21+side*(17-row)
 			image.fill_rect(Rect2i(x-2,2+row,4,7),outline)
