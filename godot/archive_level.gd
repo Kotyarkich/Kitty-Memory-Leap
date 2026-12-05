@@ -166,7 +166,7 @@ func build_story_room(id: String, route: String) -> void:
 	for part in pieces:
 		_platform({"x":part[0],"y":part[1],"width":part[2],"name":part[3]},panel,trim)
 	_mesh(Vector3(10,4,-10),Vector3(46,15,0.8),dark)
-	if id in ["city","city_rescue","cargo","core","quiet"]:
+	if id in ["city","city_rescue","core","quiet"] or id.begins_with("cargo"):
 		_campaign_scenery(id,dark,panel,trim)
 	else:
 		_draw_archive_shelves(dark,panel,trim)
@@ -206,7 +206,7 @@ func _campaign_scenery(id: String, dark: Material, panel: Material, trim: Materi
 			for x in [2.5,9.2,15.0,21.5]:
 				_mesh(Vector3(x,1.80,-2.1),Vector3(0.075,3.6,0.075),dark)
 				_mesh(Vector3(x+0.23,3.54,-2.1),Vector3(0.55,0.11,0.24),trim)
-		"cargo":
+		"cargo","cargo_array","cargo_switches","cargo_span","cargo_vault","cargo_uplink":
 			for x in [0.0,9.0,18.0]:
 				_ring(Vector3(x,2.3,-5.4),2.75,0.12,panel)
 				_ring(Vector3(x,2.3,-5.24),2.63,0.032,trim)
@@ -252,27 +252,24 @@ func _story_object(id: String, at: Vector3, sign_text: String, accent: Color, ch
 		texture = nico_texture
 	elif id in ["token","tape","spring","payload"]:
 		texture = _object_texture(id)
+	elif id.begins_with("dish_"):
+		texture = _object_texture("reflector")
+	elif id.begins_with("dial_") or id in ["uplink_a","uplink_b"]:
+		texture = _object_texture("control")
 	var center := at
 	const PIXEL := 0.039
 	if character:
 		var bottom := texture.get_image().get_used_rect().end.y
 		center.y += (bottom - texture.get_height() * 0.5) * PIXEL
 	story_objects[id] = center
-	var art := _billboard(texture,center if character else center + Vector3(0,0,-0.14),PIXEL)
+	var depth := -0.43 if character else -0.14
+	var art := _billboard(texture,center + Vector3(0,0,depth),PIXEL)
 	story_art[id] = art
 	if character:
 		if texture != mira_texture and texture != nico_texture:
 			art.modulate = accent.lerp(Color.WHITE,0.30)
 		art.flip_h = true
-		var body := StaticBody3D.new()
-		var collision := CollisionShape3D.new()
-		var shape := BoxShape3D.new()
-		shape.size = Vector3(0.68,0.88,0.44) if id == "nico" else Vector3(0.74,0.58,0.44)
-		body.position = at + Vector3.UP*shape.size.y*0.5
-		collision.shape = shape
-		body.add_child(collision)
-		room.add_child(body)
-	var nameplate := _box_label(sign_text,center+Vector3(0,0.66,0.07),Color("#fff3d7"))
+	var nameplate := _box_label(sign_text,center+Vector3(0,0.66,depth+0.09),Color("#fff3d7"))
 	nameplate.alpha_cut = Label3D.ALPHA_CUT_DISCARD
 	nameplate.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	nameplate.outline_size = 6
@@ -301,6 +298,18 @@ func _object_texture(id: String) -> ImageTexture:
 			image.fill_rect(Rect2i(2,3,14,8),Color("#6c8b8b"))
 			image.fill_rect(Rect2i(5,4,8,6),Color("#9eebcd"))
 			image.fill_rect(Rect2i(7,5,4,4),Color("#e5fff0"))
+		"reflector":
+			image.fill_rect(Rect2i(7,0,4,13),ink)
+			image.fill_rect(Rect2i(2,3,14,7),ink)
+			image.fill_rect(Rect2i(4,2,10,9),ink)
+			image.fill_rect(Rect2i(5,4,8,5),Color("#719fc6"))
+			image.fill_rect(Rect2i(7,4,4,4),Color("#dcf6ff"))
+			image.fill_rect(Rect2i(8,5,2,2),ink)
+		"control":
+			image.fill_rect(Rect2i(1,1,16,11),ink)
+			image.fill_rect(Rect2i(2,2,14,9),Color("#a37766"))
+			image.fill_rect(Rect2i(4,3,10,5),Color("#605269"))
+			image.fill_rect(Rect2i(5,4,4,2),Color("#fff0ad"))
 	return ImageTexture.create_from_image(image)
 
 func _ferry(at: Vector3, travel: float, panel: Material, trim: Material) -> void:

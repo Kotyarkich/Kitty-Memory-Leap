@@ -118,8 +118,12 @@ static func run(root: Node, game: Node) -> void:
 	Input.action_press("move_right")
 	await frames(tree,25)
 	Input.action_release("move_right")
-	if world.player.position.x < 0.60 or world.player.position.x > 0.89:
-		errors.append("The player must stop at Mira's collider")
+	if world.player.position.x <= world.story_objects.mira.x or world.story_art.mira.position.z >= 0.0:
+		errors.append("The player must be able to walk in front of Mira")
+	world.player.reset_at(Vector3(world.story_objects.mira.x,2.0,0.0))
+	await frames(tree,60)
+	if absf(world.player.position.y-0.33) > 0.12:
+		errors.append("The player must land on the platform, even directly above Mira")
 	for location in ["mira","written"]:
 		world.player.reset_at(world.story_objects[location])
 		game._unhandled_input(press("interact"))
@@ -203,7 +207,53 @@ static func verify_campaign(game: Node, world: Node, profile: Node, errors: Arra
 	if not game.painting.visible:
 		errors.append("Niko's dialogue must show the freight bridge painting")
 	game._finish_story()
-	for action in ["antenna","payload","uplink"]:
+	for action in ["antenna","array_exit"]:
+		if not _visit(game,world,action,errors):
+			return
+	if game.scene != "cargo_array":
+		errors.append("The array gate opened without three reflectors")
+		return
+	for dish in ["dish_1","dish_2","dish_3"]:
+		game._spawn(0,world.story_objects[dish] + Vector3.LEFT*0.3,Vector3.RIGHT*16,0.11,"#a7ffe5")
+		game.campaign.tick(1.0/60.0)
+	for action in ["array_exit","service_note","dial_2","dial_1","switch_exit"]:
+		if not _visit(game,world,action,errors):
+			return
+	if game.scene != "cargo_switches" or game.campaign.cargo_stage != 0:
+		errors.append("An incorrect combination must reset the switchboard")
+		return
+	for action in ["cargo_back","token"]:
+		if not _visit(game,world,action,errors):
+			return
+	if game.scene != "cargo_switches":
+		errors.append("Leaving the freight route must preserve the current room")
+		return
+	for action in ["dial_2","dial_4","dial_1","switch_exit"]:
+		if not _visit(game,world,action,errors):
+			return
+	if not is_instance_valid(world.ferry):
+		errors.append("The freight bridge must have a moving ferry")
+	game.campaign.time = 3.39
+	game.campaign.tick(1.0/60.0)
+	if game.marks.size() != 1 or not game.hazards.is_empty():
+		errors.append("Discharges must be announced before they can hit")
+	var prior_deaths: int = profile.progress.deaths
+	game._spawn(1,world.player.position+Vector3.UP*0.3,Vector3.DOWN*5.6,0.29,"#ff8c69")
+	game.campaign.tick(1.0/60.0)
+	if profile.progress.deaths != prior_deaths + 1 or game.scene != "cargo_span":
+		errors.append("A bridge discharge must kill and restart the bridge")
+	if not _visit(game,world,"span_exit",errors):
+		return
+	var tree: SceneTree = world.get_tree()
+	world.player.reset_at(Vector3(2.0,0.34,0))
+	await frames(tree,8)
+	for destination in [Vector2(5.4,0.1),Vector2(9.4,1.02),Vector2(13.4,1.40),Vector2(18.6,0.55)]:
+		await jump_to(tree,world.player,destination.x)
+		if absf(world.player.position.x-destination.x) > 0.85 or absf(world.player.position.y-destination.y-0.68) > 0.12:
+			errors.append("Vault jump couldn't reach shelf %.1f: %s" % [destination.x,world.player.position])
+			world.player.reset_at(Vector3(destination.x,destination.y+0.68,0))
+			await frames(tree,8)
+	for action in ["vault_exit","payload","vault_exit","uplink_b","uplink_a","uplink_b","uplink"]:
 		if not _visit(game,world,action,errors):
 			return
 	if not profile.progress.nico_delivered or game.scene != "buffer":

@@ -1,6 +1,8 @@
 extends RefCounted
 
 const Maps := preload("res://campaign_maps.gd")
+const DISHES := ["dish_1","dish_2","dish_3"]
+const CODE := ["dial_2","dial_4","dial_1"]
 const RELICS := ["token","tape","spring"]
 const ACTIONS := {
 	"token": ["осмотреть жетон маршрута 42","inspect the Route 42 token"],
@@ -28,7 +30,17 @@ const ACTIONS := {
 	"farewell_chalk": ["услышать Мелка","hear Chalk"],
 	"mail_return": ["вернуться к жетону","return to the freight token"],
 	"nico": ["поговорить с Нико","talk to Niko"],
-	"antenna": ["развернуть антенну","deploy the antenna"],
+	"antenna": ["выйти на антенное поле","enter the antenna array"],
+	"array_exit": ["проверить питание ворот","check the gate's power"],
+	"service_note": ["прочитать записку техника","read the technician's note"],
+	"dial_1": ["нажать кнопку 1","press button 1"],
+	"dial_2": ["нажать кнопку 2","press button 2"],
+	"dial_4": ["нажать кнопку 4","press button 4"],
+	"switch_exit": ["открыть затвор","open the shutter"],
+	"span_exit": ["войти в хранилище","enter the vault"],
+	"vault_exit": ["выйти к передатчику","go to the uplink"],
+	"uplink_a": ["подключить контейнер","connect the payload"],
+	"uplink_b": ["подтвердить адрес","confirm the address"],
 	"payload": ["забрать контейнер","collect the payload"],
 	"uplink": ["отправить «Душу планеты 42»","send the Soul of Planet 42"],
 	"cargo_back": ["вернуться к основному пути","return to the main route"],
@@ -71,6 +83,12 @@ func title(id: String) -> String:
 func hint(action: String) -> String:
 	if run.scene == "core" and rewind_mark:
 		return SliceProfile.local("Ядро готовит откат. Держись рядом с активированным узлом.","The Core is preparing a rewind. Stay near an active relay.")
+	if run.scene == "cargo_array" and action not in ACTIONS:
+		return SliceProfile.local("%s · попади в отражатели  %d/3","%s · shoot the reflectors  %d/3") % [SliceProfile.binding_name("shoot"),signals.size()]
+	if run.scene == "cargo_span" and action.is_empty():
+		return SliceProfile.local("Дождись парома. Красные метки предупреждают о разряде.","Wait for the ferry. Red marks warn of a discharge.")
+	if run.scene == "cargo_switches" and action.is_empty():
+		return SliceProfile.local("Коммутатор: %d/3","Switchboard: %d/3") % cargo_stage
 	var text: Array = ACTIONS.get(action,[])
 	if not text.is_empty():
 		return "%s · %s" % [SliceProfile.binding_name("interact"),SliceProfile.local(text[0],text[1])]
@@ -178,7 +196,7 @@ func act(id: String) -> void:
 					say("Мелок","Chalk","Если забудешь эту мелодию, я её для тебя повторю.","If you forget the tune, I'll play it back for you.")
 		"mail_return":
 			run._chapter_checkpoint("buffer")
-		"nico","antenna","payload","uplink","cargo_back":
+		"nico","antenna","array_exit","service_note","dial_1","dial_2","dial_4","switch_exit","span_exit","payload","vault_exit","uplink_a","uplink_b","uplink","cargo_back":
 			_cargo(id)
 
 func _relic(id: String) -> void:
@@ -192,7 +210,7 @@ func _relic(id: String) -> void:
 		"token":
 			if not SliceProfile.progress.nico_delivered:
 				SliceProfile.progress.cargo_return = "buffer"
-				run._chapter_checkpoint("cargo")
+				run._chapter_checkpoint(str(SliceProfile.progress.cargo_checkpoint))
 			else:
 				say("Жетон 42","Token 42","На обороте теперь стоит «Доставлено».","The reverse now reads “Delivered.”")
 		"tape":
@@ -204,42 +222,123 @@ func _relic(id: String) -> void:
 func _cargo(id: String) -> void:
 	match id:
 		"nico":
-			cargo_stage = maxi(cargo_stage,1)
+			cargo_stage = 1
 			run._story([
-				_line("Нико","Niko","Я Нико, курьер. Ищу контейнер «Душа планеты 42». В нём последние позывные станции.","I'm Niko, a courier. I need to find the Soul of Planet 42. It's a container with the station's last callsigns."),
-				_line("Архивист","Archivist","Ты человек? Я таких здесь ещё не встречал.","You're human? I haven't met anyone like you here."),
-				_line("Нико","Niko","Да. Лампу я взял с дежурства. Можешь развернуть антенну? Я хочу, чтобы там снова зажёгся свет.","Yeah. I brought my shift lantern. Can you raise the antenna? I want to see the light come back on over there.")
+				_line("Нико","Niko","Я Нико, курьер. В контейнере «Душа планеты 42» лежат последние позывные станции.","I'm Niko, a courier. The Soul of Planet 42 holds the station's last callsigns."),
+				_line("Нико","Niko","Обещал доставить груз до рассвета. Планета пока не отвечает, так что формально я ещё не опоздал.","I promised delivery by dawn. The planet hasn't answered yet, so technically I'm still on time."),
+				_line("Нико","Niko","Выстрели в три отражателя, найди контейнер и донеси его до передатчика. Я буду ждать у рации.","Shoot the three reflectors, find the payload, and take it to the uplink. I'll wait by the radio.")
 			],func(): run._resume("cargo"),"cargo")
 		"antenna":
-			if cargo_stage >= 1:
-				cargo_stage = maxi(cargo_stage,2)
-				run._play("letter")
-				say("Антенна","Antenna","Антенна развёрнута. Контейнер ждёт на другой стороне.","Antenna deployed. The payload is on the far side.")
+			if cargo_stage == 1:
+				_cargo_checkpoint("cargo_array")
 			else:
-				say("Архивист","Archivist","Курьер у спуска может знать, как включить антенну.","The courier by the dock might know how to power this.")
+				say("Архивист","Archivist","Сначала поговорю с курьером.","I'll talk to the courier first.")
+		"array_exit":
+			if signals.size() == DISHES.size():
+				_cargo_checkpoint("cargo_switches")
+			else:
+				say("Ворота","Gate","Жду сигнала от всех трёх отражателей.","Waiting for all three reflectors.")
+		"service_note":
+			say("Записка техника","Technician's note","Сначала 2, потом 4, потом 1. Кто нажмёт 1 первым, тот чинит коммутатор в воскресенье.","First 2, then 4, then 1. Whoever presses 1 first gets to fix the switchboard on Sunday.")
+		"dial_1","dial_2","dial_4":
+			if cargo_stage == CODE.size():
+				return
+			if id == CODE[cargo_stage]:
+				cargo_stage += 1
+				_cargo_light(id)
+			else:
+				cargo_stage = 0
+				for button in CODE:
+					run.world.story_art[button].modulate = Color.WHITE
+				run._play("hit",0.72)
+		"switch_exit":
+			if cargo_stage == CODE.size():
+				_cargo_checkpoint("cargo_span")
+			else:
+				say("Затвор","Shutter","Введи код на кнопках коммутатора.","Enter the code on the switchboard.")
+		"span_exit":
+			_cargo_checkpoint("cargo_vault")
 		"payload":
-			if cargo_stage >= 2:
-				cargo_stage = 3
-				run.world.story_art["payload"].hide()
-				run._play("letter")
-				say("Контейнер 42","Payload 42","Позывные сохранились. Осталось донести их до передатчика.","The callsigns are intact. Carry them to the uplink.")
+			cargo_stage = 1
+			run.world.story_art[id].hide()
+			run.world.story_objects.erase(id)
+			run._play("letter")
+			say("Контейнер 42","Payload 42","Внутри три позывных и записка: «Если услышишь нас, ответь чем угодно».","Inside are three callsigns and a note: “If you hear us, say anything.”")
+		"vault_exit":
+			if cargo_stage == 1:
+				_cargo_checkpoint("cargo_uplink")
 			else:
-				say("Контейнер 42","Payload 42","Затвор закрыт. Нужно питание от антенны.","The latch needs power from the antenna.")
+				say("Архивист","Archivist","Я оставил контейнер на стеллаже.","I left the payload on the rack.")
+		"uplink_a":
+			if cargo_stage == 0:
+				cargo_stage = 1
+				_cargo_light(id)
+		"uplink_b":
+			if cargo_stage == 1:
+				cargo_stage = 2
+				_cargo_light(id)
+			elif cargo_stage == 0:
+				say("Терминал B","Terminal B","Сначала подключи контейнер в терминале A.","Connect the payload at terminal A first.")
 		"uplink":
-			if cargo_stage == 3:
-				SliceProfile.progress.nico_delivered = true
-				SliceProfile.save_slot()
-				var receiver: Sprite3D = run.world.story_art["uplink"]
-				receiver.modulate = Color("#bfffd4")
-				receiver.scale *= 1.26
-				run._story([
-					_line("Планета 42","Planet 42","…Принято.","…Received."),
-					_line("Нико","Niko","Смотри, на глобусе загорелось окно. Держи квитанцию. Спасибо, что дождался ответа.","Look, a window lit up on the globe. Here's the receipt. Thanks for waiting for an answer.")
-				],func(): run._chapter_checkpoint(str(SliceProfile.progress.cargo_return)),"cargo")
-			else:
-				say("Передатчик","Uplink","Контейнер ещё не подключён.","The payload hasn't been connected.")
+			if cargo_stage != 2:
+				say("Передатчик","Uplink","Подключи контейнер и подтверди адрес на терминалах A и B.","Connect the payload and confirm the address at terminals A and B.")
+				return
+			var destination: String = SliceProfile.progress.cargo_return
+			SliceProfile.progress.nico_delivered = true
+			SliceProfile.progress.checkpoint = destination
+			SliceProfile.save_slot()
+			_cargo_light(id)
+			run._story([
+				_line("Планета 42","Planet 42","…Принято. У нас тут кто-то оставил чайник. Заходите, пока горячий.","…Received. Someone left a kettle on here. Come by while it's hot."),
+				_line("Нико","Niko","На глобусе загорелось окно! В квитанции так и напишу: «Груз принят. Ждут к чаю».","A window lit up on the globe! I'll write it on the receipt: “Delivery accepted. Invited for tea.”")
+			],func(): run._chapter_checkpoint(destination),"cargo")
 		"cargo_back":
 			run._chapter_checkpoint(str(SliceProfile.progress.cargo_return))
+
+func _cargo_checkpoint(room: String) -> void:
+	SliceProfile.progress.cargo_checkpoint = room
+	run._play("letter")
+	run._chapter_checkpoint(room)
+
+func _cargo_light(id: String) -> void:
+	run.world.story_art[id].modulate = Color("#82ffae")
+	run._play("letter")
+
+func _cargo_array(delta: float) -> void:
+	run._try_fire(delta)
+	for index in range(run.shots.size()-1,-1,-1):
+		var shot: Dictionary = run.shots[index]
+		var old: Vector3 = shot.node.position
+		var next: Vector3 = old + shot.velocity * delta
+		shot.node.position = next
+		var hit := false
+		for dish in DISHES:
+			if dish not in signals and run._near_path(run.world.story_objects[dish],old,next,0.37):
+				signals.append(dish)
+				_cargo_light(dish)
+				hit = true
+				break
+		if hit or next.x < -4 or next.x > 24 or next.y < -2 or next.y > 10:
+			shot.node.queue_free()
+			run.shots.remove_at(index)
+
+func _cargo_span(delta: float) -> void:
+	if time >= next_pulse:
+		var lane: float = [8.0,12.25,10.0][posmod(roundi((next_pulse-3.4)/1.55),3)]
+		run._mark(Vector3(lane,4.5,0),Vector3.DOWN*5.6,0.29,0.72)
+		next_pulse += 1.55
+	run._tick_marks(delta)
+	for index in range(run.hazards.size()-1,-1,-1):
+		var bolt: Dictionary = run.hazards[index]
+		var old: Vector3 = bolt.node.position
+		var next: Vector3 = old + bolt.velocity * delta
+		bolt.node.position = next
+		if run._near_path(run.world.player.position,old,next,bolt.radius+0.17):
+			run._death()
+			return
+		if next.y < -2:
+			bolt.node.queue_free()
+			run.hazards.remove_at(index)
 
 func _choose_ending(id: String) -> void:
 	if not str(SliceProfile.progress.ending).is_empty():
@@ -279,6 +378,10 @@ func tick(delta: float) -> void:
 		_watch(delta)
 	elif run.scene == "core":
 		_rewind()
+	elif run.scene == "cargo_array":
+		_cargo_array(delta)
+	elif run.scene == "cargo_span":
+		_cargo_span(delta)
 	elif run.scene == "quiet" and time >= next_pulse:
 		run._play("heart")
 		next_pulse = time + 1.35
