@@ -23,6 +23,10 @@ var portrait: TextureRect
 var opening_shade: ColorRect
 var locale: Node
 var scene := ""
+var cursor_time := 0.0
+var award_time := 0.0
+var award_card: Panel
+var award_label: Label
 var elapsed := 0.0
 var encounter_time := 0.0
 var fire := 0.0
@@ -55,6 +59,7 @@ func present(profile: Node) -> void:
 	world.optics.dof_blur_far_enabled = profile.settings.dof
 	world.optics.dof_blur_near_enabled = profile.settings.dof
 	_interface()
+	SliceProfile.achievement_unlocked.connect(_show_award)
 	TomorrowUpdates.changed.connect(_update_notice)
 	_update_notice()
 	for key in ["jump", "shoot", "hit", "wave", "voice", "letter"]:
@@ -383,15 +388,26 @@ func _finish_story() -> void:
 		story_callback = Callable()
 		after.call()
 
+func _input(event: InputEvent) -> void:
+	if (event is InputEventMouseMotion and event.relative.length_squared() > 0.0) or (event is InputEventMouseButton and event.pressed):
+		cursor_time = 2.5
+
+func _exit_tree() -> void:
+	if DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.echo:
 		return
 	if scene == "story":
 		if event.is_action_pressed("pause"):
+			SliceProfile.play_interface("back")
 			exited.emit()
 		elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_S:
+			SliceProfile.play_interface("back")
 			_finish_story()
 		elif event.is_action_pressed("ui_accept"):
+			SliceProfile.play_interface("confirm")
 			if line.visible_characters >= 0 and line.visible_characters < line.text.length():
 				reveal = line.text.length()
 				line.visible_characters = int(reveal)
@@ -400,6 +416,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if scene == "pause":
 		if event.is_action_pressed("pause") or event.is_action_pressed("ui_accept"):
+			SliceProfile.play_interface("back")
 			_resume(paused_from)
 		elif event.is_action_pressed("interact"):
 			exited.emit()
@@ -407,6 +424,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if scene not in PLAYABLE:
 		return
 	if event.is_action_pressed("pause"):
+		SliceProfile.play_interface("back")
 		paused_from = scene
 		scene = "pause"
 		world.player.enabled = false
@@ -416,16 +434,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		line.visible_characters = -1
 		_context("pause")
 	elif event.is_action_pressed("restart"):
+		SliceProfile.play_interface("back")
 		_retry_room()
 	elif event.is_action_pressed("interact") and not world.chapter_room.is_empty():
-		_chapter_action()
+		if not _chapter_interaction().is_empty():
+			SliceProfile.play_interface("confirm")
+			_chapter_action()
 	elif event.is_action_pressed("interact") and scene == "tutorial":
 		_training_interact()
 	elif event.is_action_pressed("interact") and scene == "desktop":
 		if world.letter.visible and world.player.position.distance_to(world.letter.position) < 1.25:
+			SliceProfile.play_interface("confirm")
 			_read_letter()
 		elif absf(world.player.position.x - world.gate.position.x) < 0.95:
 			if locale.progress.letter:
+				SliceProfile.play_interface("confirm")
 				checkpoint = "arena"
 				locale.progress.checkpoint = checkpoint
 				locale.save_slot()
@@ -435,8 +458,10 @@ func _unhandled_input(event: InputEvent) -> void:
 func _training_interact() -> void:
 	var x := world.player.position.x
 	if absf(x-world.terminal.position.x) < 1.0 and not terminal_read:
+		SliceProfile.play_interface("confirm")
 		_training_terminal()
 	elif x > 22.5 and contact_hits == 3:
+		SliceProfile.play_interface("confirm")
 		checkpoint = "desktop"
 		locale.progress.checkpoint = checkpoint
 		locale.save_slot()
@@ -510,6 +535,16 @@ func _physics_process(delta: float) -> void:
 	elapsed += delta
 	if not is_instance_valid(world):
 		return
+	cursor_time = maxf(cursor_time-delta,0.0)
+	if DisplayServer.get_name() != "headless":
+		var mouse_mode := Input.MOUSE_MODE_HIDDEN if scene in PLAYABLE and cursor_time == 0.0 else Input.MOUSE_MODE_VISIBLE
+		if Input.mouse_mode != mouse_mode:
+			Input.mouse_mode = mouse_mode
+	if award_time > 0.0:
+		award_time = maxf(award_time-delta,0.0)
+		award_card.modulate.a = minf(award_time*2.0,1.0)
+		if award_time == 0.0:
+			award_card.hide()
 	if scene == "story":
 		if locale.settings.instant_text:
 			return
@@ -675,6 +710,13 @@ func _material(color: String) -> Material:
 func _context(name: String) -> void:
 	presence_changed.emit(name, int(locale.progress.deaths))
 
+func _show_award(title: String) -> void:
+	award_time = 4.5
+	award_label.text = title
+	award_card.modulate.a = 1
+	award_card.show()
+	SliceProfile.play_interface("achievement")
+
 func _update_notice() -> void:
 	if TomorrowUpdates.state == "available":
 		update_notice.text = _tr("Версия %s доступна в главном меню.", "Version %s is available in the main menu.") % TomorrowUpdates.version
@@ -755,6 +797,15 @@ func _interface() -> void:
 	advance.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	advance.text = _tr("Enter · далее    S · пропустить", "Enter · next    S · skip")
 	card.hide()
+	award_card = Panel.new()
+	award_card.position = Vector2(396,47)
+	award_card.size = Vector2(220,48)
+	award_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	award_card.add_theme_stylebox_override("panel",chrome)
+	ui.add_child(award_card)
+	_label(award_card,Vector2(12,5),10,MINT,196).text = _tr("ДОСТИЖЕНИЕ","ACHIEVEMENT")
+	award_label = _label(award_card,Vector2(12,19),14,IVORY,196)
+	award_card.hide()
 
 func _sound(key: String) -> AudioStreamPlayer:
 	var tones := {"jump": [370,740,0.11],"shoot": [820,210,0.07],"hit": [150,51,0.16],

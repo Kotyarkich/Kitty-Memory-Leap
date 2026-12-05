@@ -112,6 +112,12 @@ static func run(root: Node, game: Node) -> void:
 	if not profile.progress.won or profile.progress.checkpoint != "post":
 		errors.append("Slot did not persist completed encounter")
 	game._open_chapter("post")
+	world.player.reset_at(Vector3(0.2,0.34,0))
+	Input.action_press("move_right")
+	await frames(tree,25)
+	Input.action_release("move_right")
+	if world.player.position.x < 0.60 or world.player.position.x > 0.89:
+		errors.append("The player must stop at Mira's collider")
 	for location in ["mira","written"]:
 		world.player.reset_at(world.story_objects[location])
 		game._unhandled_input(press("interact"))
@@ -140,6 +146,8 @@ static func run(root: Node, game: Node) -> void:
 	profile.load_slot(3)
 	if profile.progress.checkpoint != "buffer" or not profile.progress.mail_delivered or profile.progress.memory != "new":
 		errors.append("Buffer and mail choices did not survive loading")
+	if profile._read(profile.ACHIEVEMENTS_PATH).size() != profile.ACHIEVEMENTS.size():
+		errors.append("Earned achievements must persist outside the save slot")
 	profile.load_slot(2)
 	if profile.progress.won or profile.progress.letter:
 		errors.append("Slot data leaked")

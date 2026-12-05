@@ -1,6 +1,16 @@
 extends Node
 
+signal achievement_unlocked(title: String)
+
 const SETTINGS_PATH := "user://settings.json"
+const ACHIEVEMENTS_PATH := "user://achievements.json"
+const ACHIEVEMENTS := {
+	"intro_seen": ["Первый сигнал","First Signal"],
+	"letter": ["Письмо из завтра","Letter from Tomorrow"],
+	"won": ["Резонатор услышан","Resonator Heard"],
+	"mail_delivered": ["Доставлено лично","Hand Delivered"],
+	"memory": ["Остаться в памяти","Remembered"],
+}
 const SLOT_DIR := "user://saves"
 const DEFAULTS := {"lang": "ru", "glow": true, "dof": true, "ssao": true, "volume": 75,
 	"resolution": 1, "presence": 2, "fullscreen": false, "auto_update": true, "slot": 1,
@@ -16,6 +26,9 @@ const EMPTY_SLOT := {"version": 1, "checkpoint": "tutorial", "intro_seen": false
 var settings := DEFAULTS.duplicate()
 var progress := EMPTY_SLOT.duplicate()
 var slot := 1
+var achievements: Dictionary = {}
+var interface_audio: AudioStreamPlayer
+var interface_clips: Dictionary = {}
 
 func _ready() -> void:
 	for bus_name in ["Music","Effects","Dialogue"]:
@@ -30,7 +43,55 @@ func _ready() -> void:
 	for action in CONTROLS:
 		set_key(action)
 	apply()
+	achievements = _read(ACHIEVEMENTS_PATH)
+	for index in range(1,4):
+		_update_achievements(slot_data(index),false)
+	if DisplayServer.get_name() != "headless":
+		_prepare_interface_audio()
 	load_slot(int(settings.slot))
+
+func _prepare_interface_audio() -> void:
+	interface_audio = AudioStreamPlayer.new()
+	interface_audio.bus = &"Effects"
+	interface_audio.max_polyphony = 3
+	add_child(interface_audio)
+	var tones := {"focus": [465,0.039], "confirm": [720,0.071], "back": [295,0.080], "achievement": [930,0.20]}
+	for cue in tones:
+		var tone: Array = tones[cue]
+		var count := int(22050 * float(tone[1]))
+		var samples := PackedByteArray()
+		samples.resize(count*2)
+		for i in range(count):
+			var progress_fraction := float(i)/count
+			var envelope := minf(progress_fraction*30.0,1.0)*pow(1.0-progress_fraction,2.0)
+			samples.encode_s16(i*2,int(2400*envelope*sin(TAU*float(tone[0])*i/22050.0)))
+		var clip := AudioStreamWAV.new()
+		clip.format = AudioStreamWAV.FORMAT_16_BITS
+		clip.mix_rate = 22050
+		clip.data = samples
+		interface_clips[cue] = clip
+
+func play_interface(cue: String) -> void:
+	if is_instance_valid(interface_audio) and interface_clips.has(cue):
+		interface_audio.stream = interface_clips[cue]
+		interface_audio.play()
+
+func achievement_title(id: String) -> String:
+	return local(ACHIEVEMENTS[id][0],ACHIEVEMENTS[id][1])
+
+func _update_achievements(data: Dictionary, notify: bool) -> void:
+	var unlocked: Array[String] = []
+	for id in ACHIEVEMENTS:
+		var value: Variant = data.get(id,false)
+		var granted: bool = (value is bool and bool(value)) or (value is String and not value.is_empty())
+		if granted and not achievements.has(id):
+			achievements[id] = true
+			unlocked.append(id)
+	if not unlocked.is_empty():
+		_write(ACHIEVEMENTS_PATH,achievements)
+		if notify:
+			for id in unlocked:
+				achievement_unlocked.emit(achievement_title(id))
 
 func local(ru: String, en: String) -> String:
 	return en if settings.lang == "en" else ru
@@ -106,7 +167,10 @@ func save_settings() -> bool:
 
 func save_slot() -> bool:
 	DirAccess.make_dir_recursive_absolute(SLOT_DIR)
-	return _write(_slot_path(slot), progress)
+	if not _write(_slot_path(slot), progress):
+		return false
+	_update_achievements(progress,true)
+	return true
 
 func _slot_path(index: int) -> String:
 	return "%s/slot_%d.json" % [SLOT_DIR, index]

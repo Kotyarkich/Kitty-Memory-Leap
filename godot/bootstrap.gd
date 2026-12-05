@@ -14,6 +14,8 @@ var splash: ColorRect
 var status: Label
 var settings: Panel
 var settings_rows: VBoxContainer
+var settings_heading: Label
+var settings_tabs: Dictionary = {}
 var menu: VBoxContainer
 var run: Run
 var key_action := ""
@@ -33,6 +35,13 @@ func _ready() -> void:
 			and stage.camera.fov == 35.0
 			and get_window().title.ends_with(AUTHOR)
 			and InputMap.has_action("jump") and not InputMap.action_get_events("jump").is_empty())
+		_show_settings()
+		var down := InputEventKey.new()
+		down.keycode = KEY_DOWN
+		down.pressed = true
+		_input(down)
+		valid = valid and settings_page == "sound" and settings_rows.get_child_count() == 5
+		_close_settings()
 		if valid:
 			print("Godot bootstrap scene and attribution OK")
 		get_tree().quit(0 if valid else 1)
@@ -118,7 +127,13 @@ func _button(parent: BoxContainer, caption: String, action: Callable) -> Button:
 	focus.border_width_left = 3
 	button.add_theme_stylebox_override("focus",focus)
 	parent.add_child(button)
-	button.pressed.connect(action)
+	button.focus_entered.connect(func(): SliceProfile.play_interface("focus"))
+	if action.is_valid():
+		button.pressed.connect(func():
+			SliceProfile.play_interface("confirm")
+			action.call())
+	else:
+		button.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return button
 
 func _make_interface() -> void:
@@ -214,34 +229,54 @@ func _show_settings() -> void:
 	settings = Panel.new()
 	settings.position = Vector2(24,26)
 	settings.size = Vector2(592,290)
-	var frame := _style(Color("#101e2ffa"),Color("#476773"))
+	var frame := _style(Color("#101e2fa8"),Color("#527786"))
 	frame.corner_radius_top_left = 8
 	frame.corner_radius_top_right = 8
 	settings.add_theme_stylebox_override("panel",frame)
 	menu.get_parent().add_child(settings)
 	_label(settings,_tr("Настройки","Settings"),21,CREAM,Vector2(14,8))
 	var sidebar := VBoxContainer.new()
-	sidebar.position = Vector2(14,48)
-	sidebar.add_theme_constant_override("separation",3)
+	sidebar.position = Vector2(14,45)
+	sidebar.add_theme_constant_override("separation",2)
 	settings.add_child(sidebar)
 	var tabs := [
 		["graphics","Графика","Graphics"],["sound","Звук","Sound"],
 		["controls","Управление","Controls"],["access","Доступность","Accessibility"],
-		["system","Общие","General"],["saves","Сохранения","Saves"]]
-	var active: Button
+		["system","Общие","General"],["saves","Сохранения","Saves"],
+		["achievements","Достижения","Achievements"]]
+	settings_tabs.clear()
 	for tab in tabs:
 		var id := str(tab[0])
 		var name := _tr(tab[1],tab[2])
-		var button := _button(sidebar,name,func():
-			settings_page = id
-			_show_settings())
+		var button := _button(sidebar,name,func(): _select_settings_page(id))
+		button.toggle_mode = true
+		button.add_theme_stylebox_override("pressed",_style(Color("#24434dcf"),MINT))
+		button.focus_entered.connect(func(): _select_settings_page(id))
 		button.custom_minimum_size = Vector2(150,27)
-		if settings_page == id:
-			button.add_theme_stylebox_override("normal",_style(Color("#24434d"),MINT))
-			active = button
-			_label(settings,name,15,MINT,Vector2(180,15))
+		settings_tabs[id] = button
 	var back := _button(sidebar,_tr("В главное меню","Main menu"),_close_settings)
 	back.custom_minimum_size = Vector2(150,27)
+	settings_heading = _label(settings,"",15,MINT,Vector2(180,15))
+	_render_settings_page()
+	if row_index >= 0 and row_index < settings_rows.get_child_count():
+		settings_rows.get_child(row_index).grab_focus()
+	else:
+		settings_tabs[settings_page].grab_focus()
+
+func _select_settings_page(id: String) -> void:
+	if settings_page == id:
+		settings_tabs[id].set_pressed_no_signal(true)
+		return
+	settings_page = id
+	_render_settings_page()
+
+func _render_settings_page() -> void:
+	for id in settings_tabs:
+		settings_tabs[id].set_pressed_no_signal(id == settings_page)
+	settings_heading.text = settings_tabs[settings_page].text
+	if is_instance_valid(settings_rows):
+		settings_rows.hide()
+		settings_rows.queue_free()
 	settings_rows = VBoxContainer.new()
 	settings_rows.position = Vector2(180,46)
 	settings_rows.custom_minimum_size.x = 398
@@ -254,12 +289,10 @@ func _show_settings() -> void:
 		"access": _access_options()
 		"system": _system_options()
 		"saves": _save_options_page()
-	if row_index >= 0 and row_index < settings_rows.get_child_count():
-		settings_rows.get_child(row_index).grab_focus()
-	elif is_instance_valid(active):
-		active.grab_focus()
+		"achievements": _achievement_options()
 
 func _close_settings() -> void:
+	SliceProfile.play_interface("back")
 	settings.hide()
 	menu.show()
 	_update_menu()
@@ -329,6 +362,14 @@ func _save_options_page() -> void:
 		_close_settings()
 		_start_run()]])
 
+func _achievement_options() -> void:
+	for id in SliceProfile.ACHIEVEMENTS:
+		var unlocked := SliceProfile.achievements.has(id)
+		var value := _tr("Открыто","Unlocked") if unlocked else _tr("Закрыто","Locked")
+		var name := SliceProfile.achievement_title(id)
+		_row([[name,Callable(),value]])
+		settings_rows.get_child(-1).focus_mode = Control.FOCUS_NONE
+
 func _reset_controls() -> void:
 	for action in SliceProfile.CONTROLS:
 		SliceProfile.settings[action] = SliceProfile.DEFAULTS[action]
@@ -349,7 +390,8 @@ func _auto_update() -> void:
 
 func _row(options: Array) -> void:
 	for option in options:
-		var button := _button(settings_rows,option[0],option[1])
+		var action: Callable = option[1]
+		var button := _button(settings_rows,option[0],action)
 		button.custom_minimum_size = Vector2(398,24)
 		for state in ["normal","hover","pressed"]:
 			button.get_theme_stylebox(state).content_margin_top = 3
@@ -416,6 +458,14 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			_close_settings()
 			return
+		if is_instance_valid(settings) and settings.visible and (event.is_action_pressed("ui_down",true) or event.is_action_pressed("ui_up",true)):
+			var tabs := settings_tabs.values()
+			var index := tabs.find(get_viewport().gui_get_focus_owner())
+			if index >= 0:
+				var step := 1 if event.is_action_pressed("ui_down",true) else -1
+				tabs[posmod(index+step,tabs.size())].grab_focus()
+				get_viewport().set_input_as_handled()
+				return
 		if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F11:
 			get_viewport().set_input_as_handled()
 			_fullscreen()

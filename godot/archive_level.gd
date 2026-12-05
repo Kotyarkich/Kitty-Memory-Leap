@@ -171,6 +171,14 @@ func _story_object(id: String, at: Vector3, sign_text: String, accent: Color, ch
 		if texture != mira_texture:
 			art.modulate = accent.lerp(Color.WHITE,0.30)
 		art.flip_h = true
+		var body := StaticBody3D.new()
+		body.position = at + Vector3(0,0.29,0)
+		var collision := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = Vector3(0.74,0.58,0.44)
+		collision.shape = shape
+		body.add_child(collision)
+		room.add_child(body)
 	var nameplate := _box_label(sign_text,center+Vector3(0,0.66,0.07),Color("#fff3d7"))
 	nameplate.alpha_cut = Label3D.ALPHA_CUT_DISCARD
 	nameplate.billboard = BaseMaterial3D.BILLBOARD_ENABLED
