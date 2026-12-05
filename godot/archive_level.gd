@@ -15,6 +15,11 @@ var camera_target := Vector3.ZERO
 var kick := 0.0
 var arena := false
 var tutorial := false
+var chapter_room := ""
+var story_objects: Dictionary = {}
+var ferry: AnimatableBody3D
+var ferry_origin := Vector3.ZERO
+var ferry_travel := 0.0
 var contacts: Array[MeshInstance3D] = []
 var shutters: Array[AnimatableBody3D] = []
 var relay: MeshInstance3D
@@ -39,18 +44,28 @@ func build_room(is_arena: bool, is_tutorial: bool = false) -> void:
 	contacts.clear()
 	shutters.clear()
 	optics.dof_blur_far_distance = 16.65 if arena else 11.65
+	_replace_room()
+	environment.background_color = Color("#111a26")
+	var path := "res://data/resonator.json" if arena else "res://data/desktop.json"
+	var level: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	var panel := _surface(Color("#24364b") if arena else Color("#28374b"))
+	var trim := _surface(Color("#4be9de") if arena else Color("#ffbf84"), 0.85)
+	_build_desktop_or_arena(level,panel,trim)
+
+func _replace_room() -> void:
+	story_objects.clear()
+	chapter_room = ""
+	ferry = null
 	if is_instance_valid(room):
 		remove_child(room)
 		room.queue_free()
 	room = Node3D.new()
 	add_child(room)
-	var path := "res://data/resonator.json" if arena else "res://data/desktop.json"
-	var level: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
 	grid = GridMap.new()
 	grid.cell_size = Vector3(0.5, 0.35, 0.1)
 	room.add_child(grid)
-	var panel := _surface(Color("#24364b") if arena else Color("#28374b"))
-	var trim := _surface(Color("#4be9de") if arena else Color("#ffbf84"), 0.85)
+
+func _build_desktop_or_arena(level: Dictionary, panel: Material, trim: Material) -> void:
 	if tutorial:
 		_build_tutorial(panel, trim)
 		_build_depth()
@@ -73,6 +88,88 @@ func build_room(is_arena: bool, is_tutorial: bool = false) -> void:
 	_build_depth()
 	player.reset_at(Vector3(-5.9 if arena else -1.9, 0.42, 0))
 	camera_target = Vector3(0 if arena else 0.8, 1.8, 0)
+
+func build_story_room(id: String, route: String) -> void:
+	_replace_room()
+	arena = false
+	tutorial = false
+	chapter_room = id
+	optics.dof_blur_far_distance = 12.8
+	var buffer_room := id == "buffer"
+	var accent := Color("#8df6e0") if buffer_room else Color("#efbd81")
+	var panel := _surface(Color("#254654") if buffer_room else Color("#4b393e"))
+	var trim := _surface(accent,0.9)
+	var dark := _surface(Color("#132a37") if buffer_room else Color("#332630"))
+	environment.background_color = Color("#091923") if buffer_room else Color("#17101a")
+	_wall(-3.1)
+	_wall(22.8)
+	var pieces: Array
+	match id:
+		"post":
+			pieces = [[0,-0.35,5.8,"INBOX"],[5.0,0.05,3.4,"WINDOW 12"],[10,0.75,3.6,"MANUAL"],
+				[14,0.25,3.4,"BELT"],[18.7,-0.35,5.5,"OUTBOX"]]
+			_story_object("mira",Vector3(1.4,0.72,0),"MIRA",accent,true)
+			_story_object("stamped",Vector3(5.0,0.98,0),"12",accent)
+			_story_object("written",Vector3(10.0,1.67,0),"✎",accent)
+		"post_delivery":
+			if route == "written":
+				pieces = [[0,-0.35,5.8,"BELT"],[6,0.28,2.4,"MAILBAG"],[13.5,1.05,3.6,"MANUAL"],[19.3,0.10,5.8,"DOOR"]]
+			else:
+				pieces = [[0,-0.35,5.8,"BELT"],[5.0,-0.05,2.5,"SORT"],[13,-0.23,3.7,"WINDOW 12"],[19.3,0.10,5.8,"DOOR"]]
+			_ferry(Vector3(9.2,0.25,0),1.6,panel,trim)
+			_story_object("recipient",Vector3(13.5,2.0 if route == "written" else 0.66,0),"MAIL",accent,route == "written")
+			_story_object("buffer_exit",Vector3(20,1.10,0),"03",accent)
+		_:
+			pieces = [[0,-0.35,5.8,"WAIT"],[5.1,0.34,2.7,"FRAGMENT"],[13.8,0.50,3.3,"ECHO"],[18.9,0.02,5.5,"BRIDGE"]]
+			_ferry(Vector3(9.3,0.67,0),2.0,panel,trim)
+			_story_object("chalk",Vector3(1.7,0.70,0),"CHALK",accent,true)
+			_story_object("friend",Vector3(14,1.46,0),"?",accent,true)
+			_story_object("signal",Vector3(20,1.03,0),"01",accent)
+	for part in pieces:
+		_platform({"x":part[0],"y":part[1],"width":part[2],"name":part[3]},panel,trim)
+	_mesh(Vector3(10,4,-10),Vector3(46,15,0.8),dark)
+	for column in range(14):
+		var x := float(column)*1.85-3.5
+		var height := 2.6+float(column%4)*0.45
+		_mesh(Vector3(x,height*0.48,-6.8),Vector3(1.55,height,1.05),panel)
+		for shelf in range(4):
+			_mesh(Vector3(x,0.6+shelf*0.58,-6.21),Vector3(1.43,0.08,0.65),dark)
+			_mesh(Vector3(x-0.46,0.67+shelf*0.58,-5.86),Vector3(0.33,0.12,0.04),trim)
+	for i in range(7):
+		var x := float(i)*4.3-2
+		_mesh(Vector3(x,4.9,-2.0),Vector3(1.3,0.08,0.2),trim)
+		_mesh(Vector3(x,6.1,-2.0),Vector3(0.07,2.3,0.07),dark)
+	_room_light(Vector3(4,3,3.3),accent,3.5,16)
+	_room_light(Vector3(17,4,3.0),accent,4.6,16)
+	player.reset_at(Vector3(-1.9,0.42,0))
+	camera_target = Vector3(0.8,1.35,0)
+
+func _story_object(id: String, at: Vector3, sign_text: String, accent: Color, character: bool = false) -> void:
+	story_objects[id] = at
+	var texture := cat.texture if character else _letter_texture()
+	var art := _billboard(texture,at + Vector3(0,0,-0.22),0.039)
+	if character:
+		art.modulate = Color("#8ccbc0") if id == "mira" else accent.lerp(Color.WHITE,0.30)
+		art.flip_h = true
+	_box_label(sign_text,at+Vector3(0,0.67,-0.10),accent)
+
+func _ferry(at: Vector3, travel: float, panel: Material, trim: Material) -> void:
+	ferry_origin = at
+	ferry_travel = travel
+	ferry = AnimatableBody3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(2.6,0.36,1.0)
+	var collision := CollisionShape3D.new()
+	collision.shape = shape
+	ferry.add_child(collision)
+	room.add_child(ferry)
+	ferry.position = at
+	_mesh(Vector3.ZERO,shape.size,panel).reparent(ferry,false)
+	_mesh(Vector3(0,0.14,0.51),Vector3(2.48,0.05,0.04),trim).reparent(ferry,false)
+
+func _physics_process(_delta: float) -> void:
+	if is_instance_valid(ferry) and player.enabled:
+		ferry.position = ferry_origin + Vector3(sin(time*1.1)*ferry_travel,sin(time*0.55)*0.19,0)
 
 func _build_tutorial(panel: Material, trim: Material) -> void:
 	_wall(-3.05)
@@ -244,16 +341,16 @@ func _process(delta: float) -> void:
 	if room == null:
 		return
 	time += delta
-	var focus_x := 0.0 if arena else clampf(player.position.x + 1.5, 0.7, 19.3 if tutorial else 16.0)
+	var focus_x := 0.0 if arena else clampf(player.position.x + 1.5, 0.7, 19.3 if tutorial or not chapter_room.is_empty() else 16.0)
 	camera_target = camera_target.lerp(Vector3(focus_x, 1.8 if arena else 1.35, 0), 1.0 - exp(-5.5*delta))
 	kick = move_toward(kick, 0, delta * 1.8)
-	var offset := Vector3(sin(time*83.0),sin(time*69.0),0) * kick
+	var offset := Vector3(sin(time*83.0),sin(time*69.0),0) * kick if SliceProfile.settings.shake else Vector3.ZERO
 	camera.position = camera_target + Vector3(0, 1.37, 15.0 if arena else 10.3) + offset
 	camera.look_at(camera_target + offset)
 	if tutorial:
 		for n in range(shutters.size()):
 			shutters[n].position.y = (0.18 if n == 0 else 3.70) + (0.43 if n == 0 else -0.36) * (1.0+sin(time*1.8))
-	elif not arena and is_instance_valid(letter):
+	elif chapter_room.is_empty() and not arena and is_instance_valid(letter):
 		letter.position.y = 2.24 + sin(time*2.6)*0.09
 		if cursor.visible:
 			cursor.rotation.z += delta * 1.0

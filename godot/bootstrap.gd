@@ -16,7 +16,7 @@ var settings: VBoxContainer
 var menu: VBoxContainer
 var run: Run
 var key_action := ""
-var controls_page := false
+var settings_page := ""
 var update_button: Button
 
 func _ready() -> void:
@@ -40,6 +40,18 @@ func _ready() -> void:
 		if arg == "--slice-test" and OS.has_feature("editor"):
 			_start_run()
 			await preload("res://tests/slice_smoke.gd").run(self, run)
+			return
+		if arg.begins_with("--capture-settings="):
+			stage.fixed_camera = true
+			settings_page = "graphics"
+			_show_settings()
+			_capture(arg.get_slice("=",1))
+			return
+		if arg.begins_with("--capture-post="):
+			SliceProfile.progress = SliceProfile.EMPTY_SLOT.duplicate()
+			_start_run()
+			run._open_chapter("post")
+			_capture(arg.get_slice("=",1))
 			return
 		if arg.begins_with("--capture="):
 			stage.fixed_camera = true
@@ -188,42 +200,79 @@ func _show_settings() -> void:
 		settings.hide()
 		settings.queue_free()
 	settings = VBoxContainer.new()
-	settings.position = Vector2(38,162)
+	settings.position = Vector2(38,170)
 	settings.add_theme_constant_override("separation",4)
 	menu.get_parent().add_child(settings)
-	if controls_page:
-		_control_options()
-		settings.get_child(0).get_child(0).grab_focus()
-		return
-	var slots := _tr("Ячейка ", "Slot ") + str(SliceProfile.slot)
-	var audio := _tr("Громкость ", "Volume ") + str(SliceProfile.settings.volume) + "%"
-	var sizes := ["960 × 540", "1280 × 720", "1600 × 900"]
-	_row([[_toggle_caption("glow", _tr("Свечение", "Bloom")), func(): _toggle("glow")],
-		[_toggle_caption("dof", "DOF"), func(): _toggle("dof")],
-		[_toggle_caption("ssao", "SSAO"), func(): _toggle("ssao")]])
-	_row([[audio, func(): _cycle("volume",25,225)], [sizes[int(SliceProfile.settings.resolution)], func(): _cycle("resolution",1,3)],
-		[_toggle_caption("fullscreen", _tr("Полный экран","Fullscreen")), _fullscreen]])
-	_row([[_tr("Язык · RU", "Language · EN"), _change_language], [slots, _choose_slot],
-		[_tr("Управление", "Controls"), func():
-			controls_page = true
-			_show_settings()]])
-	var discord_modes := [_tr("Выкл.", "Off"), _tr("Базовое", "Basic"), _tr("Подробно", "Detailed")]
-	_row([["Discord · " + discord_modes[int(SliceProfile.settings.presence)], func(): _cycle("presence",1,3)],
-		[_toggle_caption("auto_update", _tr("Автообновления", "Auto updates")), _auto_update],
-		[_tr("Назад", "Back"), func():
+	match settings_page:
+		"graphics": _graphics_options()
+		"sound": _sound_options()
+		"controls": _control_options()
+		"access": _access_options()
+		"system": _system_options()
+		_: _settings_categories()
+	settings.get_child(0).get_child(0).grab_focus()
+
+func _settings_categories() -> void:
+	_row([_category("graphics","Графика","Graphics"),_category("sound","Звук","Sound"),_category("controls","Управление","Controls")])
+	_row([_category("access","Доступность","Accessibility"),_category("system","Общие","General")])
+	_row([[_tr("В главное меню","Main menu"),func():
 		settings.hide()
 		menu.show()
 		_update_menu()
 		menu.get_child(0).grab_focus()]])
-	settings.get_child(0).get_child(0).grab_focus()
+
+func _category(key: String, ru: String, en: String) -> Array:
+	return [_tr(ru,en),func():
+		settings_page = key
+		_show_settings()]
+
+func _switch_option(key: String, ru: String, en: String) -> Array:
+	return [_toggle_caption(key,_tr(ru,en)),func(): _toggle(key)]
+
+func _value_option(key: String, ru: String, en: String, labels: Array) -> Array:
+	return [_tr(ru,en) + " · " + str(labels[clampi(int(SliceProfile.settings[key]),0,labels.size()-1)]),func(): _cycle(key,1,labels.size())]
+
+func _volume_option(key: String, ru: String, en: String) -> Array:
+	return [_tr(ru,en) + " · %d%%" % int(SliceProfile.settings[key]),func():
+		var volume := int(SliceProfile.settings[key])
+		SliceProfile.settings[key] = mini(volume + 10,200) if volume < 200 else 0
+		_save_options()]
+
+func _settings_back() -> Array:
+	return _category("","К разделам","Categories")
+
+func _graphics_options() -> void:
+	var sizes := ["960 × 540", "1280 × 720", "1600 × 900"]
+	_row([[_toggle_caption("fullscreen",_tr("Полный экран","Fullscreen")),_fullscreen],
+		_value_option("resolution","Окно","Window",sizes),_switch_option("vsync","Вертик. синхр.","VSync")])
+	_row([_switch_option("glow","Свечение","Bloom"),_switch_option("dof","Глубина резкости","Depth of field"),_switch_option("ssao","Объёмное затенение","Ambient occlusion")])
+	_row([_value_option("render_scale","Масштаб 3D","3D scale",["75%","100%","125%"]),
+		_value_option("msaa","Сглаживание","Anti-aliasing",["0×","2×","4×"]),
+		_value_option("fps_limit","Лимит FPS","FPS limit",["∞","30","60","120"])])
+	_row([_settings_back()])
+
+func _sound_options() -> void:
+	_row([_volume_option("volume","Общая","Master"),_volume_option("music","Музыка","Music")])
+	_row([_volume_option("effects","Эффекты","Effects"),_volume_option("dialogue","Реплики","Dialogue")])
+	_row([_switch_option("mute","Без звука","Mute"),_settings_back()])
+
+func _access_options() -> void:
+	_row([_switch_option("shake","Тряска камеры","Camera shake"),_switch_option("instant_text","Текст сразу","Instant text")])
+	_row([_value_option("text_speed","Скорость текста","Text speed",[_tr("Медл.","Slow"),_tr("Средн.","Normal"),_tr("Быстро","Fast")]),_settings_back()])
+
+func _system_options() -> void:
+	var slots := _tr("Ячейка ", "Slot ") + str(SliceProfile.slot)
+	var discord_modes := [_tr("Выкл.", "Off"), _tr("Базовое", "Basic"), _tr("Подробно", "Detailed")]
+	_row([[_tr("Язык · RU","Language · EN"),_change_language],[slots,_choose_slot]])
+	_row([_value_option("presence","Discord","Discord",discord_modes),
+		[_toggle_caption("auto_update",_tr("Автообновления","Auto updates")),_auto_update],_settings_back()])
 
 func _control_options() -> void:
 	_row([_binding("move_left", _tr("Влево","Left")), _binding("move_right", _tr("Вправо","Right")), _binding("jump", _tr("Прыжок","Jump"))])
 	_row([_binding("dash", _tr("Рывок","Dash")), _binding("shoot", _tr("Выстрел","Fire")), _binding("interact", _tr("Действие","Interact"))])
-	_row([_binding("restart", _tr("Повтор","Retry")), [_tr("Сбросить клавиши", "Reset controls"), _reset_controls],
-		[_tr("Назад", "Back"), func():
-			controls_page = false
-			_show_settings()]])
+	_row([_binding("restart", _tr("Повтор","Retry")),_switch_option("dash_enabled","Разрешить рывок","Enable dash"),
+		_switch_option("hold_fire","Огонь при удержании","Hold to fire")])
+	_row([[_tr("Сбросить клавиши","Reset controls"),_reset_controls],_settings_back()])
 
 func _binding(action: String, caption: String) -> Array:
 	return [caption + " · " + SliceProfile.binding_name(action), func(): _await_key(action)]
@@ -262,7 +311,8 @@ func _toggle(key: String) -> void:
 	_save_options()
 
 func _cycle(key: String, step: int, limit: int) -> void:
-	SliceProfile.settings[key] = (int(SliceProfile.settings[key])+step) % limit
+	var next := int(SliceProfile.settings[key])+step
+	SliceProfile.settings[key] = next if next < limit else 0
 	_save_options()
 
 func _save_options() -> void:

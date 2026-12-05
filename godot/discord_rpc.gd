@@ -35,6 +35,9 @@ func _publish() -> void:
 		var phrases := {
 			"menu": ["В главном меню","In the main menu"],
 			"tutorial": ["Осваивает Рабочий стол","Learning the Desktop"],
+			"post": ["Выбирает адрес письма","Choosing an address"],
+			"post_delivery": ["Доставляет письмо","Delivering a letter"],
+			"buffer": ["Ищет пропавшие имена","Looking for lost names"],
 			"desktop": ["Исследует Рабочий стол","Exploring the Desktop"],
 			"boss": ["Босс: Резонатор","Boss: Resonator"],
 			"story": ["Смотрит катсцену","Watching a cutscene"],
@@ -44,6 +47,10 @@ func _publish() -> void:
 			"pause": ["На паузе","Paused"]}
 		var text: Array = phrases.get(context,phrases.menu)
 		activity.details = SliceProfile.local("Глава 1 · Рабочий стол", "Chapter 1 · The Desktop") if context != "menu" else text[0 if SliceProfile.settings.lang == "ru" else 1]
+		if context in ["post","post_delivery"]:
+			activity.details = SliceProfile.local("Глава 2 · Почта без адресов","Chapter 2 · Dead Letter Office")
+		elif context == "buffer":
+			activity.details = SliceProfile.local("Глава 3 · Буфер ожидания","Chapter 3 · Waiting Buffer")
 		if context != "menu":
 			activity.state = SliceProfile.local(text[0],text[1])
 	var file := FileAccess.open(state_path+".tmp", FileAccess.WRITE)

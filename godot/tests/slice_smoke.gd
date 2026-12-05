@@ -40,6 +40,14 @@ static func run(root: Node, game: Node) -> void:
 		await jump_to(tree,world.player,platform.x)
 		if absf(world.player.position.x-platform.x) > 1.0 or absf(world.player.position.y-platform.y-0.33) > 0.12:
 			errors.append("Tutorial jump cannot reach platform %.1f" % platform.x)
+	profile.settings.dash_enabled = false
+	world.time = 2.62
+	world.player.reset_at(Vector3(11.9,1.88,0))
+	Input.action_press("move_right")
+	await frames(tree,34)
+	Input.action_release("move_right")
+	if world.player.position.x < 14.0:
+		errors.append("Timed shutters cannot be crossed without a dash")
 	world.player.reset_at(Vector3(15.2,0.77,0))
 	await frames(tree,20)
 	for contact in world.contacts:
@@ -97,8 +105,30 @@ static func run(root: Node, game: Node) -> void:
 	if not profile.progress.won or game.scene != "story":
 		errors.append("Boss victory failed")
 	profile.load_slot(3)
-	if not profile.progress.won or profile.progress.checkpoint != "arena":
+	if not profile.progress.won or profile.progress.checkpoint != "post":
 		errors.append("Slot did not persist completed encounter")
+	game._open_chapter("post")
+	for location in ["mira","written"]:
+		world.player.reset_at(world.story_objects[location])
+		game._unhandled_input(press("interact"))
+		if location == "mira":
+			game._finish_story()
+	if game.scene != "post_delivery" or profile.progress.mail_route != "written":
+		errors.append("Mail route selection did not persist")
+	if not is_instance_valid(world.ferry):
+		errors.append("Delivery has no moving platform")
+	for location in ["recipient","buffer_exit","chalk","signal"]:
+		if not world.story_objects.has(location):
+			errors.append("Missing story interaction %s" % location)
+			break
+		world.player.reset_at(world.story_objects[location])
+		game._unhandled_input(press("interact"))
+		if location in ["recipient","chalk"]:
+			game._finish_story()
+	profile.load_slot(3)
+	if profile.progress.checkpoint != "buffer" or not profile.progress.mail_delivered or profile.progress.memory != "new":
+		errors.append("Buffer and mail choices did not survive loading")
+	profile.settings.dash_enabled = true
 	profile.load_slot(2)
 	if profile.progress.won or profile.progress.letter:
 		errors.append("Slot data leaked")

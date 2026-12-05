@@ -45,7 +45,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		coyote = maxf(coyote - delta, 0)
 	buffer = 0.12 if Input.is_action_just_pressed("jump") else maxf(buffer - delta, 0)
-	if Input.is_action_just_pressed("dash") and can_dash:
+	if SliceProfile.settings.dash_enabled and Input.is_action_just_pressed("dash") and can_dash:
 		can_dash = false
 		dash_time = 0.13
 	if dash_time > 0:

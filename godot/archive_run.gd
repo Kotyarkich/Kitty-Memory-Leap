@@ -7,6 +7,7 @@ const World := preload("res://archive_level.gd")
 const MAX_HP := 24
 const IVORY := Color("#f3e5ce")
 const MINT := Color("#8ddacb")
+const PLAYABLE := ["desktop","boss","tutorial","post","post_delivery","buffer"]
 
 var world: World
 var ui: CanvasLayer
@@ -40,6 +41,9 @@ var ambience: AudioStreamPlayer
 var terminal_read := false
 var contact_hits := 0
 var tutorial_wave := false
+var paused_from := ""
+var met_mira := false
+var met_chalk := false
 
 func present(profile: Node) -> void:
 	locale = profile
@@ -55,12 +59,13 @@ func present(profile: Node) -> void:
 	for key in ["jump", "shoot", "hit", "wave", "voice", "letter"]:
 		effects[key] = _sound(key)
 	ambience = AudioStreamPlayer.new()
+	ambience.bus = &"Music"
 	add_child(ambience)
 	checkpoint = profile.progress.checkpoint
-	if profile.progress.won:
-		_open_room(true)
-		world.boss.hide()
-		_ending()
+	if checkpoint in ["post","post_delivery","buffer"]:
+		_open_chapter(checkpoint)
+		if checkpoint == "buffer" and not str(profile.progress.memory).is_empty():
+			_show_buffer_end()
 	elif checkpoint == "arena":
 		_open_room(true)
 		_boss_intro()
@@ -180,18 +185,132 @@ func _ending() -> void:
 		[_tr("Канал 01 · исходящий", "Channel 01 · outgoing"),
 			_tr("Архивист здесь. Если ты всё ещё слушаешь…", "Archivist here. If you're still listening…")],
 		[_tr("Отложенное письмо", "Delayed message"),
-			_tr("Получено завтра, 07:41. Отправитель: тот же Архивист. Осталось 00:01 до удаления.", "Received tomorrow, 07:41. Sender: the same Archivist. Deleting in 00:01.")],
-		["Created by KotyarkichDev", _tr("A Letter Dated Tomorrow · Конец первой главы", "A Letter Dated Tomorrow · End of chapter one")]
-	], func(): exited.emit())
+			_tr("Ответ сохранился в исходящих. Перед доставкой нужно уточнить адрес.", "Your reply is in the outbox. Confirm the address before delivery.")]
+	], func(): _chapter_checkpoint("post"))
+
+func _open_chapter(id: String) -> void:
+	_clear_projectiles()
+	world.build_story_room(id,str(locale.progress.mail_route))
+	world.camera.fov = 35
+	_resume(id)
+	if DisplayServer.get_name() != "headless":
+		ambience.stop()
+		ambience.stream = _score(false)
+		ambience.pitch_scale = 0.83 if id == "buffer" else 0.95
+		ambience.play()
+
+func _chapter_checkpoint(id: String) -> void:
+	checkpoint = id
+	locale.progress.checkpoint = id
+	locale.save_slot()
+	_open_chapter(id)
+
+func _chapter_interaction() -> String:
+	var closest := ""
+	var distance := 1.24
+	for id in world.story_objects:
+		var position: Vector3 = world.story_objects[id]
+		var reach := world.player.position.distance_to(position)
+		if reach < distance:
+			closest = id
+			distance = reach
+	return closest
+
+func _chapter_hint() -> void:
+	hud.text = _tr("ГЛАВА 3 · БУФЕР ОЖИДАНИЯ","CHAPTER 3 · WAITING BUFFER") if scene == "buffer" else _tr("ГЛАВА 2 · ПОЧТА БЕЗ АДРЕСОВ","CHAPTER 2 · DEAD LETTER OFFICE")
+	var action: String = locale.binding_name("interact")
+	var options := {
+		"mira": [_tr("поговорить с Мирой","talk to Mira")],
+		"stamped": [_tr("оставить адрес со штампа","keep the stamped address")],
+		"written": [_tr("выбрать рукописный адрес","follow the handwritten address")],
+		"recipient": [_tr("доставить письмо","deliver the letter")],
+		"buffer_exit": [_tr("войти в Буфер","enter the Buffer")],
+		"chalk": [_tr("поговорить с Мелком","talk to Chalk")],
+		"friend": [_tr("проверить знакомую мелодию","try the familiar tune")],
+		"signal": [_tr("оставить новый сигнал","leave a new signal")]}
+	var nearby := _chapter_interaction()
+	if options.has(nearby):
+		hint.text = "%s · %s" % [action,options[nearby][0]]
+	elif scene == "post":
+		hint.text = _tr("Один конверт, два адреса. Выбери, по какому отправить письмо.","One envelope, two addresses. Choose where to send it.")
+	else:
+		hint.text = _tr("Поймай платформу на обратном ходу.","Catch the platform on its way back.")
+
+func _chapter_action() -> void:
+	match _chapter_interaction():
+		"mira":
+			met_mira = true
+			_story([
+				[_tr("Мира","Mira"),_tr("Каждую ночь я оставляю этот конверт на подоконнике. Каждое утро он снова в моей сумке.","Every night I leave this envelope on the sill. Every morning it's back in my bag.")],
+				[_tr("Архивист","Archivist"),_tr("Под штампом есть другой адрес. Его дописали от руки.","There's another address beneath the stamp. It's handwritten.")],
+				[_tr("Мира","Mira"),_tr("Я знаю. Маршрут к нему вычеркнули. Если свернёшь туда, я пойду с тобой.","I know. They crossed that route off the map. If you head that way, I'm coming with you.")]
+			],func(): _resume("post"))
+		"stamped","written":
+			if not met_mira:
+				_story([[_tr("Архивист","Archivist"),_tr("У конверта есть хозяйка. Сначала спрошу Миру.","This letter belongs to someone. I'll ask Mira first.")]],func(): _resume("post"))
+				return
+			locale.progress.mail_route = _chapter_interaction()
+			_chapter_checkpoint("post_delivery")
+		"recipient":
+			if locale.progress.mail_delivered:
+				return
+			locale.progress.mail_delivered = true
+			locale.save_slot()
+			var written: bool = locale.progress.mail_route == "written"
+			var reply := _tr("Адрес изменился давно. Она оставляла его мне, чтобы я смогла её найти.","She moved a long time ago. She left that address so I could find her.") if written else _tr("На подоконнике остался след от конверта. В журнале одна и та же подпись за сотни ночей.","The envelope left a mark on the sill. The log has the same signature for hundreds of nights.")
+			_story([
+				[_tr("Мира","Mira"),reply],
+				[_tr("Квитанция","Receipt"),_tr("Предыдущее вручение: завтра, 07:41. Получатель откликнулся четырьмя ударами.","Previous delivery: tomorrow, 07:41. Recipient answered with four knocks.")]
+			],func(): _resume("post_delivery"))
+		"buffer_exit":
+			if locale.progress.mail_delivered:
+				_chapter_checkpoint("buffer")
+			else:
+				_story([[_tr("Архивист","Archivist"),_tr("Сначала доставлю письмо. Мира ещё ждёт ответа.","I'll deliver the letter first. Mira is still waiting for an answer.")]],func(): _resume("post_delivery"))
+		"chalk":
+			met_chalk = true
+			_story([
+				[_tr("Мелок","Chalk"),_tr("Я строю этот мост каждое утро. Вчера он ещё знал моё имя.","I build this bridge every morning. Yesterday he still knew my name.")],
+				[_tr("Мелок","Chalk"),_tr("За мостом можешь сыграть ему старую мелодию. Или передать новую, пока у нас есть время.","Across the bridge, you can play him the old tune. Or send a new one while we still have time.")]
+			],func(): _resume("buffer"))
+		"friend","signal":
+			if met_chalk:
+				_save_memory(_chapter_interaction() == "friend")
+			else:
+				_story([[_tr("Архивист","Archivist"),_tr("Тот котёнок у моста мог бы объяснить, что случилось.","The kitten by the bridge might know what happened.")]],func(): _resume("buffer"))
+
+func _save_memory(remember: bool) -> void:
+	if not str(locale.progress.memory).is_empty():
+		_show_buffer_end()
+		return
+	locale.progress.memory = "restored" if remember else "new"
+	locale.save_slot()
+	_show_buffer_end()
+
+func _show_buffer_end() -> void:
+	var echo := _tr("Мелок. Я помню, как ты свистишь.","Chalk. I remember your whistle.") if locale.progress.memory == "restored" else _tr("Я запомню этот звук. Скажи ещё раз, как тебя зовут?","I'll remember that sound. Tell me your name again?")
+	var receipt := _tr("У меня осталась копия квитанции. Мира подписалась сама.","I kept a copy of the receipt. Mira signed it herself.") if locale.progress.mail_route == "written" else _tr("Печатная квитанция подписана моим именем. Я её никогда не видел.","The printed receipt has my name on it. I've never seen it before.")
+	_story([
+		[_tr("Эхо","Echo"),echo],
+		[_tr("Архивист","Archivist"),receipt],
+		[_tr("Канал 01","Channel 01"),_tr("…если ты там, не открывай дверь, пока снова не услышишь меня.","…if you're there, wait until you hear me again before opening the door.")],
+		[_tr("Город после закрытия","The City After Closing"),_tr("Канал остаётся открытым. Здесь заканчивается доступная часть истории.","The channel stays open. The playable story ends here for now.")]
+	],func(): exited.emit())
 
 func _death() -> void:
 	var arena := world.arena
 	locale.progress.deaths = int(locale.progress.deaths) + 1
 	locale.save_slot()
 	_play("hit")
-	_open_room(arena,world.tutorial,true)
+	_retry_room()
 	world.kick = 0.17
 	_context("death")
+
+func _retry_room() -> void:
+	if world.chapter_room.is_empty():
+		_open_room(world.arena,world.tutorial,true)
+	else:
+		_open_chapter(world.chapter_room)
 
 func _resume(next: String) -> void:
 	scene = next
@@ -221,7 +340,7 @@ func _next_page() -> void:
 	if world.arena and str(page[0]) in ["Резонатор", "Resonator"]:
 		portrait.texture = world.boss.texture
 	reveal = 0
-	line.visible_characters = 0
+	line.visible_characters = -1 if locale.settings.instant_text else 0
 	_play("voice")
 
 func _finish_story() -> void:
@@ -240,7 +359,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_S:
 			_finish_story()
 		elif event.is_action_pressed("ui_accept"):
-			if line.visible_characters < line.text.length():
+			if line.visible_characters >= 0 and line.visible_characters < line.text.length():
 				reveal = line.text.length()
 				line.visible_characters = int(reveal)
 			else:
@@ -248,13 +367,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if scene == "pause":
 		if event.is_action_pressed("pause") or event.is_action_pressed("ui_accept"):
-			_resume("boss" if world.arena else ("tutorial" if world.tutorial else "desktop"))
+			_resume(paused_from)
 		elif event.is_action_pressed("interact"):
 			exited.emit()
 		return
-	if scene not in ["desktop", "boss", "tutorial"]:
+	if scene not in PLAYABLE:
 		return
 	if event.is_action_pressed("pause"):
+		paused_from = scene
 		scene = "pause"
 		world.player.enabled = false
 		card.show()
@@ -263,7 +383,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		line.visible_characters = -1
 		_context("pause")
 	elif event.is_action_pressed("restart"):
-		_open_room(world.arena,world.tutorial,true)
+		_retry_room()
+	elif event.is_action_pressed("interact") and not world.chapter_room.is_empty():
+		_chapter_action()
 	elif event.is_action_pressed("interact") and scene == "tutorial":
 		_training_interact()
 	elif event.is_action_pressed("interact") and scene == "desktop":
@@ -313,7 +435,7 @@ func _training_tick(delta: float) -> void:
 	elif x < 11.4:
 		hint.text = _tr("Нажми %s второй раз в воздухе.", "Press %s again in the air.") % locale.binding_name("jump")
 	elif x < 14.0:
-		hint.text = _tr("%s: рывок через окна, пока они открыты.", "%s: dash through the windows while they are open.") % locale.binding_name("dash")
+		hint.text = _tr("%s: рывок. Можно просто дождаться просвета.", "%s: dash. You can also wait for a clear opening.") % locale.binding_name("dash") if locale.settings.dash_enabled else _tr("Дождись, пока окна разойдутся.","Wait for the windows to open.")
 	elif contact_hits < 3:
 		hint.text = _tr("Наведи курсор на голубые контакты. %s: выстрел (%d/3).","Aim at the cyan contacts. %s: fire (%d/3).") % [locale.binding_name("shoot"),contact_hits]
 	elif x < 22.5:
@@ -356,13 +478,16 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(world):
 		return
 	if scene == "story":
+		if locale.settings.instant_text:
+			return
 		var previous := int(reveal)
-		reveal = minf(reveal + delta * 39.0, line.text.length())
+		var speed: float = [22.0,39.0,68.0][clampi(int(locale.settings.text_speed),0,2)]
+		reveal = minf(reveal + delta * speed, line.text.length())
 		line.visible_characters = int(reveal)
 		if int(reveal)/5 > previous/5:
 			_play("voice", 0.96 + sin(reveal) * 0.08)
 		return
-	if scene not in ["desktop", "boss", "tutorial"]:
+	if scene not in PLAYABLE:
 		return
 	var at := world.player.position
 	if at.y < -2.75:
@@ -383,6 +508,8 @@ func _physics_process(delta: float) -> void:
 		_boss_tick(delta)
 	elif scene == "tutorial":
 		_training_tick(delta)
+	elif not world.chapter_room.is_empty():
+		_chapter_hint()
 
 func _aim(screen: Vector2) -> Vector3:
 	var ray := world.camera.project_ray_normal(screen)
@@ -392,7 +519,8 @@ func _aim(screen: Vector2) -> Vector3:
 
 func _try_fire(delta: float) -> void:
 	fire -= delta
-	if fire > 0 or not Input.is_action_pressed("shoot"):
+	var trigger := Input.is_action_pressed("shoot") if locale.settings.hold_fire else Input.is_action_just_pressed("shoot")
+	if fire > 0 or not trigger:
 		return
 	_fire_at(get_viewport().get_mouse_position())
 
@@ -597,6 +725,7 @@ func _sound(key: String) -> AudioStreamPlayer:
 	clip.mix_rate = 22050
 	clip.data = bytes
 	var channel := AudioStreamPlayer.new()
+	channel.bus = &"Dialogue" if key == "voice" else &"Effects"
 	channel.stream = clip
 	channel.max_polyphony = 2
 	add_child(channel)
