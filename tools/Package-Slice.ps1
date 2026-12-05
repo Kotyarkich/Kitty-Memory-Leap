@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory)][string]$Godot,
     [Parameter(Mandatory)][string]$ResourceEditor,
-    [Parameter(Mandatory)][string]$InnoCompiler
+    [Parameter(Mandatory)][string]$InnoCompiler,
+    [string]$OutputDirectory = 'build/release-2.5d'
 )
 $ErrorActionPreference = 'Stop'
 $Godot = (Resolve-Path $Godot).Path
@@ -17,7 +18,7 @@ try {
     $profile = Join-Path (Get-Location) 'build/package-profile'
     $env:APPDATA = (New-Item -ItemType Directory -Force $profile).FullName
     $staging = (New-Item -ItemType Directory -Force build/godot).FullName
-    $output = (New-Item -ItemType Directory -Force build/release-2.5d).FullName
+    $output = (New-Item -ItemType Directory -Force $OutputDirectory).FullName
     foreach ($license in @('Godot-LICENSE.txt','Godot-COPYRIGHT.txt')) {
         if (!(Test-Path (Join-Path $staging $license))) { throw "Missing Godot notice $license" }
     }
@@ -39,7 +40,7 @@ try {
     $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
     & $compiler /nologo /target:winexe /optimize+ /reference:System.Web.Extensions.dll "/out:$bridge" "$PSScriptRoot\DiscordPresenceBridge.cs"
     if ($LASTEXITCODE) { throw 'Discord bridge compilation failed' }
-    & $InnoCompiler /Qp /DSliceBuild "/DGameVersion=$version" "/DStandaloneDir=$staging" installer/KittyMemoryLeap.iss
+    & $InnoCompiler /Qp /DSliceBuild "/DGameVersion=$version" "/DStandaloneDir=$staging" "/O$output" installer/KittyMemoryLeap.iss
     if ($LASTEXITCODE) { throw 'Inno Setup build failed' }
     $archive = Join-Path $output 'KittyMemoryLeap2.5D-Windows.zip'
     Compress-Archive -Path "$staging\*" -DestinationPath $archive -CompressionLevel Optimal -Force

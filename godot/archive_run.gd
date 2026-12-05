@@ -17,9 +17,10 @@ var update_notice: Label
 var meter: ProgressBar
 var card: Panel
 var speaker: Label
-var line: Label
+var line: RichTextLabel
 var advance: Label
 var portrait: TextureRect
+var opening_shade: ColorRect
 var locale: Node
 var scene := ""
 var elapsed := 0.0
@@ -71,6 +72,8 @@ func present(profile: Node) -> void:
 		_boss_intro()
 	elif checkpoint == "tutorial":
 		_open_room(false,true)
+		if not profile.progress.intro_seen:
+			_opening()
 	else:
 		_open_room(false)
 		_intro()
@@ -125,6 +128,28 @@ func _intro() -> void:
 		world.camera.fov = 35
 		world.cursor.hide()
 		_resume("desktop"))
+
+func _opening() -> void:
+	world.camera.fov = 41
+	world.cat.rotation.z = -0.20
+	opening_shade.show()
+	opening_shade.color.a = 1
+	var fade := create_tween().set_parallel().set_trans(Tween.TRANS_SINE)
+	fade.tween_property(opening_shade,"color:a",0.0,2.6)
+	fade.tween_property(world.camera,"fov",35.0,2.2)
+	fade.tween_property(world.cat,"rotation:z",0.0,1.4).set_delay(0.7)
+	_story([
+		[_tr("Канал 01","Channel 01"),_tr("Если ты меня слышишь, подай знак.","If you can hear me, give me a sign.")],
+		[_tr("Архивист","Archivist"),_tr("Я знаю, как отсюда идти. Не помню, откуда.","I know how to leave this spot. I can't remember how I got here.")],
+		[_tr("Канал 01","Channel 01"),_tr("Посмотри на монитор. У него ещё горит лампочка.","Look for the monitor. Its light is still on.")]
+	],func():
+		fade.kill()
+		opening_shade.hide()
+		world.cat.rotation.z = 0
+		world.camera.fov = 35
+		locale.progress.intro_seen = true
+		locale.save_slot()
+		_resume("tutorial"))
 
 func _read_letter() -> void:
 	locale.progress.letter = true
@@ -336,9 +361,17 @@ func _next_page() -> void:
 	var page: Array = pages.pop_front()
 	speaker.text = page[0]
 	line.text = page[1]
-	portrait.texture = world.cat.texture
-	if world.arena and str(page[0]) in ["Резонатор", "Resonator"]:
+	portrait.texture = null
+	var name := str(page[0])
+	if name == _tr("Мира","Mira"):
+		portrait.texture = world.mira_texture
+	elif world.arena and name == _tr("Резонатор","Resonator"):
 		portrait.texture = world.boss.texture
+	elif name in [_tr("Архивист","Archivist"),_tr("Кот","Cat")]:
+		portrait.texture = world.cat.texture
+	line.position.x = 92 if portrait.texture != null else 20
+	line.size.x = 572-line.position.x
+	speaker.position.x = line.position.x
 	reveal = 0
 	line.visible_characters = -1 if locale.settings.instant_text else 0
 	_play("voice")
@@ -435,7 +468,7 @@ func _training_tick(delta: float) -> void:
 	elif x < 11.4:
 		hint.text = _tr("Нажми %s второй раз в воздухе.", "Press %s again in the air.") % locale.binding_name("jump")
 	elif x < 14.0:
-		hint.text = _tr("%s: рывок. Можно просто дождаться просвета.", "%s: dash. You can also wait for a clear opening.") % locale.binding_name("dash") if locale.settings.dash_enabled else _tr("Дождись, пока окна разойдутся.","Wait for the windows to open.")
+		hint.text = _tr("Дождись, пока окна разойдутся.","Wait for the windows to open.")
 	elif contact_hits < 3:
 		hint.text = _tr("Наведи курсор на голубые контакты. %s: выстрел (%d/3).","Aim at the cyan contacts. %s: fire (%d/3).") % [locale.binding_name("shoot"),contact_hits]
 	elif x < 22.5:
@@ -497,7 +530,7 @@ func _physics_process(delta: float) -> void:
 	if scene == "desktop":
 		var near_letter := world.letter.visible and at.distance_to(world.letter.position) < 1.25
 		var near_gate := absf(at.x - world.gate.position.x) < 0.95
-		hint.text = _tr("%s · прочитать письмо", "%s · read letter") % locale.binding_name("interact") if near_letter else _tr("%s · прыжок    %s · рывок    %s · повтор", "%s · jump    %s · dash    %s · retry") % [locale.binding_name("jump"),locale.binding_name("dash"),locale.binding_name("restart")]
+		hint.text = _tr("%s · прочитать письмо", "%s · read letter") % locale.binding_name("interact") if near_letter else _tr("%s · прыжок    %s · повтор", "%s · jump    %s · retry") % [locale.binding_name("jump"),locale.binding_name("restart")]
 		if near_gate:
 			hint.text = _tr("%s · ответить на сигнал", "%s · answer the signal") % locale.binding_name("interact") if locale.progress.letter else _tr("Ключ к каналу остался в письме.", "The letter has the key to the channel.")
 	var jump_action := Input.is_action_just_pressed("jump")
@@ -683,11 +716,17 @@ func _interface() -> void:
 	fill.bg_color = Color("#ff776c")
 	meter.add_theme_stylebox_override("fill",fill)
 	ui.add_child(meter)
+	opening_shade = ColorRect.new()
+	opening_shade.size = Vector2(640,360)
+	opening_shade.color = Color("#101825")
+	opening_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(opening_shade)
+	opening_shade.hide()
 	card = Panel.new()
-	card.position = Vector2(24,240)
-	card.size = Vector2(592,97)
+	card.position = Vector2(24,220)
+	card.size = Vector2(592,121)
 	var chrome := StyleBoxFlat.new()
-	chrome.bg_color = Color("#101e2ff5")
+	chrome.bg_color = Color("#101e2f")
 	chrome.border_color = Color("#527c84")
 	chrome.set_border_width_all(1)
 	chrome.border_width_top = 2
@@ -697,12 +736,22 @@ func _interface() -> void:
 	portrait.position = Vector2(14,13)
 	portrait.size = Vector2(57,57)
 	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	card.add_child(portrait)
 	speaker = _label(card,Vector2(85,9),12,MINT,487)
-	line = _label(card,Vector2(85,30),15,IVORY,478)
+	line = RichTextLabel.new()
+	line.position = Vector2(92,30)
+	line.size = Vector2(480,65)
+	line.scroll_active = false
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.add_theme_font_size_override("normal_font_size",15)
+	line.add_theme_color_override("default_color",IVORY)
+	card.add_child(line)
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	advance = _label(card,Vector2(343,76),10,MINT,226)
+	line.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
+	line.add_theme_constant_override("line_spacing",4)
+	advance = _label(card,Vector2(343,100),10,MINT,226)
 	advance.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	advance.text = _tr("Enter · далее    S · пропустить", "Enter · next    S · skip")
 	card.hide()

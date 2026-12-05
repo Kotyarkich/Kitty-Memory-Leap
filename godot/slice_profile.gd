@@ -6,12 +6,12 @@ const DEFAULTS := {"lang": "ru", "glow": true, "dof": true, "ssao": true, "volum
 	"resolution": 1, "presence": 2, "fullscreen": false, "auto_update": true, "slot": 1,
 	"vsync": true, "fps_limit": 0, "render_scale": 1, "msaa": 1,
 	"music": 80, "effects": 90, "dialogue": 90, "mute": false,
-	"dash_enabled": true, "hold_fire": true, "shake": true, "instant_text": false, "text_speed": 1,
+	"hold_fire": true, "shake": true, "instant_text": false, "text_speed": 1,
 	"jump": KEY_Z, "shoot": -MOUSE_BUTTON_LEFT, "move_left": KEY_A, "move_right": KEY_D,
-	"dash": KEY_X, "interact": KEY_E, "restart": KEY_R}
-const CONTROLS := ["move_left","move_right","jump","dash","shoot","interact","restart"]
+	"interact": KEY_E, "restart": KEY_R}
+const CONTROLS := ["move_left","move_right","jump","shoot","interact","restart"]
 const ALTERNATES := {"move_left":KEY_LEFT,"move_right":KEY_RIGHT,"jump":KEY_SPACE}
-const EMPTY_SLOT := {"version": 1, "checkpoint": "tutorial", "letter": false, "won": false, "deaths": 0, "mail_route": "", "mail_delivered": false, "memory": ""}
+const EMPTY_SLOT := {"version": 1, "checkpoint": "tutorial", "intro_seen": false, "letter": false, "won": false, "deaths": 0, "mail_route": "", "mail_delivered": false, "memory": ""}
 
 var settings := DEFAULTS.duplicate()
 var progress := EMPTY_SLOT.duplicate()
@@ -23,6 +23,8 @@ func _ready() -> void:
 		AudioServer.set_bus_name(AudioServer.bus_count-1,bus_name)
 	var saved := _read(SETTINGS_PATH)
 	settings.merge(saved, true)
+	settings.erase("dash")
+	settings.erase("dash_enabled")
 	if not saved.has("fullscreen") and int(settings.shoot) == KEY_C:
 		settings.shoot = -MOUSE_BUTTON_LEFT
 	for action in CONTROLS:
@@ -89,21 +91,25 @@ func binding_name(action: String) -> String:
 func load_slot(index: int) -> void:
 	slot = clampi(index, 1, 3)
 	progress = EMPTY_SLOT.duplicate()
-	var data := _read(_slot_path())
+	var data := slot_data(slot)
 	if data.get("version") == 1:
 		progress.merge(data, true)
 		if progress.won and progress.checkpoint == "arena":
 			progress.checkpoint = "post"
+
+func slot_data(index: int) -> Dictionary:
+	var data := _read(_slot_path(index))
+	return data if data.get("version") == 1 else {}
 
 func save_settings() -> bool:
 	return _write(SETTINGS_PATH, settings)
 
 func save_slot() -> bool:
 	DirAccess.make_dir_recursive_absolute(SLOT_DIR)
-	return _write(_slot_path(), progress)
+	return _write(_slot_path(slot), progress)
 
-func _slot_path() -> String:
-	return "%s/slot_%d.json" % [SLOT_DIR, slot]
+func _slot_path(index: int) -> String:
+	return "%s/slot_%d.json" % [SLOT_DIR, index]
 
 func _read(path: String) -> Dictionary:
 	var text := FileAccess.get_file_as_string(path)

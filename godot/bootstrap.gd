@@ -12,11 +12,12 @@ var stage: MenuWorld
 var canvas: CanvasLayer
 var splash: ColorRect
 var status: Label
-var settings: VBoxContainer
+var settings: Panel
+var settings_rows: VBoxContainer
 var menu: VBoxContainer
 var run: Run
 var key_action := ""
-var settings_page := ""
+var settings_page := "graphics"
 var update_button: Button
 
 func _ready() -> void:
@@ -41,16 +42,22 @@ func _ready() -> void:
 			_start_run()
 			await preload("res://tests/slice_smoke.gd").run(self, run)
 			return
-		if arg.begins_with("--capture-settings="):
+		if arg.begins_with("--capture-settings=") or arg.begins_with("--capture-saves="):
 			stage.fixed_camera = true
-			settings_page = "graphics"
+			settings_page = "saves" if arg.begins_with("--capture-saves=") else "graphics"
 			_show_settings()
 			_capture(arg.get_slice("=",1))
 			return
-		if arg.begins_with("--capture-post="):
+		if arg.begins_with("--capture-post=") or arg.begins_with("--capture-mira="):
 			SliceProfile.progress = SliceProfile.EMPTY_SLOT.duplicate()
+			SliceProfile.progress.intro_seen = true
 			_start_run()
 			run._open_chapter("post")
+			if arg.begins_with("--capture-mira="):
+				run.world.player.reset_at(run.world.story_objects.mira + Vector3.LEFT)
+				run._chapter_action()
+				run.reveal = run.line.text.length()
+				run.line.visible_characters = -1
 			_capture(arg.get_slice("=",1))
 			return
 		if arg.begins_with("--capture="):
@@ -59,6 +66,7 @@ func _ready() -> void:
 			return
 		if arg.begins_with("--capture-tutorial=") or arg.begins_with("--capture-desktop=") or arg.begins_with("--capture-arena="):
 			SliceProfile.progress = SliceProfile.EMPTY_SLOT.duplicate()
+			SliceProfile.progress.intro_seen = true
 			_start_run()
 			if arg.begins_with("--capture-arena="):
 				run._open_room(true)
@@ -196,86 +204,130 @@ func _return_to_menu() -> void:
 func _show_settings() -> void:
 	menu.visible = false
 	status.text = ""
+	var focused := get_viewport().gui_get_focus_owner()
+	var row_index := -1
 	if is_instance_valid(settings):
+		if is_instance_valid(focused) and focused.get_parent() == settings_rows:
+			row_index = focused.get_index()
 		settings.hide()
 		settings.queue_free()
-	settings = VBoxContainer.new()
-	settings.position = Vector2(38,170)
-	settings.add_theme_constant_override("separation",4)
+	settings = Panel.new()
+	settings.position = Vector2(24,26)
+	settings.size = Vector2(592,290)
+	var frame := _style(Color("#101e2ffa"),Color("#476773"))
+	frame.corner_radius_top_left = 8
+	frame.corner_radius_top_right = 8
+	settings.add_theme_stylebox_override("panel",frame)
 	menu.get_parent().add_child(settings)
+	_label(settings,_tr("Настройки","Settings"),21,CREAM,Vector2(14,8))
+	var sidebar := VBoxContainer.new()
+	sidebar.position = Vector2(14,48)
+	sidebar.add_theme_constant_override("separation",3)
+	settings.add_child(sidebar)
+	var tabs := [
+		["graphics","Графика","Graphics"],["sound","Звук","Sound"],
+		["controls","Управление","Controls"],["access","Доступность","Accessibility"],
+		["system","Общие","General"],["saves","Сохранения","Saves"]]
+	var active: Button
+	for tab in tabs:
+		var id := str(tab[0])
+		var name := _tr(tab[1],tab[2])
+		var button := _button(sidebar,name,func():
+			settings_page = id
+			_show_settings())
+		button.custom_minimum_size = Vector2(150,27)
+		if settings_page == id:
+			button.add_theme_stylebox_override("normal",_style(Color("#24434d"),MINT))
+			active = button
+			_label(settings,name,15,MINT,Vector2(180,15))
+	var back := _button(sidebar,_tr("В главное меню","Main menu"),_close_settings)
+	back.custom_minimum_size = Vector2(150,27)
+	settings_rows = VBoxContainer.new()
+	settings_rows.position = Vector2(180,46)
+	settings_rows.custom_minimum_size.x = 398
+	settings_rows.add_theme_constant_override("separation",2)
+	settings.add_child(settings_rows)
 	match settings_page:
 		"graphics": _graphics_options()
 		"sound": _sound_options()
 		"controls": _control_options()
 		"access": _access_options()
 		"system": _system_options()
-		_: _settings_categories()
-	settings.get_child(0).get_child(0).grab_focus()
+		"saves": _save_options_page()
+	if row_index >= 0 and row_index < settings_rows.get_child_count():
+		settings_rows.get_child(row_index).grab_focus()
+	elif is_instance_valid(active):
+		active.grab_focus()
 
-func _settings_categories() -> void:
-	_row([_category("graphics","Графика","Graphics"),_category("sound","Звук","Sound"),_category("controls","Управление","Controls")])
-	_row([_category("access","Доступность","Accessibility"),_category("system","Общие","General")])
-	_row([[_tr("В главное меню","Main menu"),func():
-		settings.hide()
-		menu.show()
-		_update_menu()
-		menu.get_child(0).grab_focus()]])
-
-func _category(key: String, ru: String, en: String) -> Array:
-	return [_tr(ru,en),func():
-		settings_page = key
-		_show_settings()]
+func _close_settings() -> void:
+	settings.hide()
+	menu.show()
+	_update_menu()
+	menu.get_child(0).grab_focus()
 
 func _switch_option(key: String, ru: String, en: String) -> Array:
-	return [_toggle_caption(key,_tr(ru,en)),func(): _toggle(key)]
+	return [_tr(ru,en),func(): _toggle(key),_tr("Вкл.","On") if SliceProfile.settings[key] else _tr("Выкл.","Off")]
 
 func _value_option(key: String, ru: String, en: String, labels: Array) -> Array:
-	return [_tr(ru,en) + " · " + str(labels[clampi(int(SliceProfile.settings[key]),0,labels.size()-1)]),func(): _cycle(key,1,labels.size())]
+	return [_tr(ru,en),func(): _cycle(key,1,labels.size()),str(labels[clampi(int(SliceProfile.settings[key]),0,labels.size()-1)])]
 
 func _volume_option(key: String, ru: String, en: String) -> Array:
-	return [_tr(ru,en) + " · %d%%" % int(SliceProfile.settings[key]),func():
+	return [_tr(ru,en),func():
 		var volume := int(SliceProfile.settings[key])
 		SliceProfile.settings[key] = mini(volume + 10,200) if volume < 200 else 0
-		_save_options()]
-
-func _settings_back() -> Array:
-	return _category("","К разделам","Categories")
+		_save_options(),"%d%%" % int(SliceProfile.settings[key])]
 
 func _graphics_options() -> void:
 	var sizes := ["960 × 540", "1280 × 720", "1600 × 900"]
-	_row([[_toggle_caption("fullscreen",_tr("Полный экран","Fullscreen")),_fullscreen],
+	_row([[_tr("Полный экран","Fullscreen"),_fullscreen,_tr("Вкл.","On") if SliceProfile.settings.fullscreen else _tr("Выкл.","Off")],
 		_value_option("resolution","Окно","Window",sizes),_switch_option("vsync","Вертик. синхр.","VSync")])
 	_row([_switch_option("glow","Свечение","Bloom"),_switch_option("dof","Глубина резкости","Depth of field"),_switch_option("ssao","Объёмное затенение","Ambient occlusion")])
 	_row([_value_option("render_scale","Масштаб 3D","3D scale",["75%","100%","125%"]),
 		_value_option("msaa","Сглаживание","Anti-aliasing",["0×","2×","4×"]),
 		_value_option("fps_limit","Лимит FPS","FPS limit",["∞","30","60","120"])])
-	_row([_settings_back()])
 
 func _sound_options() -> void:
 	_row([_volume_option("volume","Общая","Master"),_volume_option("music","Музыка","Music")])
 	_row([_volume_option("effects","Эффекты","Effects"),_volume_option("dialogue","Реплики","Dialogue")])
-	_row([_switch_option("mute","Без звука","Mute"),_settings_back()])
+	_row([_switch_option("mute","Без звука","Mute")])
 
 func _access_options() -> void:
 	_row([_switch_option("shake","Тряска камеры","Camera shake"),_switch_option("instant_text","Текст сразу","Instant text")])
-	_row([_value_option("text_speed","Скорость текста","Text speed",[_tr("Медл.","Slow"),_tr("Средн.","Normal"),_tr("Быстро","Fast")]),_settings_back()])
+	_row([_value_option("text_speed","Скорость текста","Text speed",[_tr("Медл.","Slow"),_tr("Средн.","Normal"),_tr("Быстро","Fast")])])
 
 func _system_options() -> void:
-	var slots := _tr("Ячейка ", "Slot ") + str(SliceProfile.slot)
 	var discord_modes := [_tr("Выкл.", "Off"), _tr("Базовое", "Basic"), _tr("Подробно", "Detailed")]
-	_row([[_tr("Язык · RU","Language · EN"),_change_language],[slots,_choose_slot]])
-	_row([_value_option("presence","Discord","Discord",discord_modes),
-		[_toggle_caption("auto_update",_tr("Автообновления","Auto updates")),_auto_update],_settings_back()])
+	_row([[_tr("Язык","Language"),_change_language,SliceProfile.settings.lang.to_upper()],
+		_value_option("presence","Discord","Discord",discord_modes),
+		[_tr("Автообновления","Auto updates"),_auto_update,_tr("Вкл.","On") if SliceProfile.settings.auto_update else _tr("Выкл.","Off")]])
 
 func _control_options() -> void:
 	_row([_binding("move_left", _tr("Влево","Left")), _binding("move_right", _tr("Вправо","Right")), _binding("jump", _tr("Прыжок","Jump"))])
-	_row([_binding("dash", _tr("Рывок","Dash")), _binding("shoot", _tr("Выстрел","Fire")), _binding("interact", _tr("Действие","Interact"))])
-	_row([_binding("restart", _tr("Повтор","Retry")),_switch_option("dash_enabled","Разрешить рывок","Enable dash"),
-		_switch_option("hold_fire","Огонь при удержании","Hold to fire")])
-	_row([[_tr("Сбросить клавиши","Reset controls"),_reset_controls],_settings_back()])
+	_row([_binding("shoot", _tr("Выстрел","Fire")), _binding("interact", _tr("Действие","Interact"))])
+	_row([_binding("restart", _tr("Повтор","Retry")),_switch_option("hold_fire","Огонь при удержании","Hold to fire")])
+	_row([[_tr("Сбросить клавиши","Reset controls"),_reset_controls]])
 
 func _binding(action: String, caption: String) -> Array:
-	return [caption + " · " + SliceProfile.binding_name(action), func(): _await_key(action)]
+	return [caption,func(): _await_key(action),SliceProfile.binding_name(action)]
+
+func _save_options_page() -> void:
+	var chapters := {
+		"tutorial": _tr("Пролог","Prologue"),"desktop": _tr("Рабочий стол","Desktop"),
+		"arena": _tr("Резонатор","Resonator"),"post": _tr("Почта без адресов","Dead Letter Office"),
+		"post_delivery": _tr("Доставка письма","Letter delivery"),"buffer": _tr("Буфер ожидания","Waiting Buffer")}
+	for slot in range(1,4):
+		var data := SliceProfile.slot_data(slot)
+		var checkpoint := str(data.get("checkpoint","tutorial"))
+		if checkpoint == "arena" and data.get("won",false):
+			checkpoint = "post"
+		var detail := _tr("Пусто","Empty") if data.is_empty() else str(chapters.get(checkpoint,chapters.tutorial))
+		var caption := _tr("Ячейка %d","Slot %d") % slot
+		if slot == SliceProfile.slot:
+			caption += _tr(" · выбрана"," · selected")
+		_row([[caption,func(): _choose_slot(slot),detail]])
+	_row([[_play_caption(),func():
+		_close_settings()
+		_start_run()]])
 
 func _reset_controls() -> void:
 	for action in SliceProfile.CONTROLS:
@@ -296,15 +348,18 @@ func _auto_update() -> void:
 		TomorrowUpdates.check()
 
 func _row(options: Array) -> void:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 5)
-	settings.add_child(row)
 	for option in options:
-		var button := _button(row, option[0], option[1])
-		button.custom_minimum_size = Vector2(146, 31)
-
-func _toggle_caption(key: String, caption: String) -> String:
-	return caption + ("  ●" if SliceProfile.settings[key] else "  ○")
+		var button := _button(settings_rows,option[0],option[1])
+		button.custom_minimum_size = Vector2(398,24)
+		for state in ["normal","hover","pressed"]:
+			button.get_theme_stylebox(state).content_margin_top = 3
+			button.get_theme_stylebox(state).content_margin_bottom = 3
+		if option.size() == 3:
+			var value := _label(button,option[2],12,MINT,Vector2.ZERO)
+			value.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			value.offset_right = -12
+			value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
 func _toggle(key: String) -> void:
 	SliceProfile.settings[key] = not SliceProfile.settings[key]
@@ -334,11 +389,12 @@ func _change_language() -> void:
 	DiscordRPC.configure(int(SliceProfile.settings.presence))
 	_rebuild_menu()
 
-func _choose_slot() -> void:
-	SliceProfile.load_slot(SliceProfile.slot % 3 + 1)
+func _choose_slot(slot: int) -> void:
+	SliceProfile.load_slot(slot)
 	SliceProfile.settings.slot = SliceProfile.slot
 	SliceProfile.save_settings()
-	_rebuild_menu()
+	menu.get_child(0).text = _play_caption()
+	_show_settings()
 
 func _rebuild_menu() -> void:
 	canvas.hide()
@@ -349,14 +405,17 @@ func _rebuild_menu() -> void:
 
 func _await_key(action: String) -> void:
 	key_action = action
-	status.position.y = 311
+	status.position.y = 319
 	status.text = _tr("Нажмите клавишу или кнопку мыши. Esc для отмены.", "Press a key or mouse button. Esc cancels.")
-	for row in settings.get_children():
-		for button in row.get_children():
-			button.disabled = true
+	for button in settings_rows.get_children():
+		button.disabled = true
 
 func _input(event: InputEvent) -> void:
 	if key_action.is_empty():
+		if is_instance_valid(settings) and settings.visible and event.is_action_pressed("ui_cancel"):
+			get_viewport().set_input_as_handled()
+			_close_settings()
+			return
 		if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F11:
 			get_viewport().set_input_as_handled()
 			_fullscreen()

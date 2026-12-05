@@ -17,8 +17,13 @@ static func run(root: Node, game: Node) -> void:
 	mouse.button_index = MOUSE_BUTTON_LEFT
 	if not InputMap.event_is_action(mouse,"shoot"):
 		errors.append("Left mouse is not the default fire binding")
-	if game.scene != "tutorial" or not world.tutorial:
-		errors.append("A new slot must start at the tutorial")
+	if game.scene != "story" or not world.tutorial:
+		errors.append("A new slot must start with the opening cutscene")
+	game._finish_story()
+	if game.scene != "tutorial" or not profile.slot_data(3).get("intro_seen",false):
+		errors.append("Opening cutscene did not unlock the tutorial or save completion")
+	if InputMap.has_action("dash"):
+		errors.append("Dash binding is still present")
 	await frames(tree, 15)
 	var x: float = world.player.position.x
 	Input.action_press("move_right")
@@ -40,7 +45,6 @@ static func run(root: Node, game: Node) -> void:
 		await jump_to(tree,world.player,platform.x)
 		if absf(world.player.position.x-platform.x) > 1.0 or absf(world.player.position.y-platform.y-0.33) > 0.12:
 			errors.append("Tutorial jump cannot reach platform %.1f" % platform.x)
-	profile.settings.dash_enabled = false
 	world.time = 2.62
 	world.player.reset_at(Vector3(11.9,1.88,0))
 	Input.action_press("move_right")
@@ -112,6 +116,14 @@ static func run(root: Node, game: Node) -> void:
 		world.player.reset_at(world.story_objects[location])
 		game._unhandled_input(press("interact"))
 		if location == "mira":
+			if game.portrait.texture != world.mira_texture or world.mira_texture == world.cat.texture:
+				errors.append("Mira's dialogue is using the wrong portrait")
+			if world.story_objects.mira.y > 0.39:
+				errors.append("Mira is floating above the platform")
+			game.line.visible_characters = -1
+			await tree.process_frame
+			if game.line.get_line_count() < 2 or game.line.position.y + game.line.size.y >= game.advance.position.y:
+				errors.append("Mira's dialogue must wrap above the footer (%d, %s)" % [game.line.get_line_count(),game.line.size])
 			game._finish_story()
 	if game.scene != "post_delivery" or profile.progress.mail_route != "written":
 		errors.append("Mail route selection did not persist")
@@ -128,7 +140,6 @@ static func run(root: Node, game: Node) -> void:
 	profile.load_slot(3)
 	if profile.progress.checkpoint != "buffer" or not profile.progress.mail_delivered or profile.progress.memory != "new":
 		errors.append("Buffer and mail choices did not survive loading")
-	profile.settings.dash_enabled = true
 	profile.load_slot(2)
 	if profile.progress.won or profile.progress.letter:
 		errors.append("Slot data leaked")

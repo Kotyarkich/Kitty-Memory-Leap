@@ -17,6 +17,7 @@ var arena := false
 var tutorial := false
 var chapter_room := ""
 var story_objects: Dictionary = {}
+var mira_texture: Texture2D
 var ferry: AnimatableBody3D
 var ferry_origin := Vector3.ZERO
 var ferry_travel := 0.0
@@ -37,6 +38,17 @@ func _ready() -> void:
 	cat.position = Vector3(0, -0.04, 0)
 	cat.pixel_size = 0.041
 	player.sprite = cat
+	var image := cat.texture.get_image()
+	for y in range(image.get_height()):
+		for x in range(image.get_width()):
+			var pixel := image.get_pixel(x,y)
+			if pixel.is_equal_approx(Color("#f1e3c9")):
+				image.set_pixel(x,y,Color("#a6dfc7"))
+			elif pixel.is_equal_approx(Color("#e86a50")):
+				image.set_pixel(x,y,Color("#d29958"))
+	image.fill_rect(Rect2i(8,3,7,2),Color("#38555f"))
+	image.fill_rect(Rect2i(9,2,5,1),Color("#527c84"))
+	mira_texture = ImageTexture.create_from_image(image)
 
 func build_room(is_arena: bool, is_tutorial: bool = false) -> void:
 	arena = is_arena
@@ -108,7 +120,7 @@ func build_story_room(id: String, route: String) -> void:
 		"post":
 			pieces = [[0,-0.35,5.8,"INBOX"],[5.0,0.05,3.4,"WINDOW 12"],[10,0.75,3.6,"MANUAL"],
 				[14,0.25,3.4,"BELT"],[18.7,-0.35,5.5,"OUTBOX"]]
-			_story_object("mira",Vector3(1.4,0.72,0),"MIRA",accent,true)
+			_story_object("mira",Vector3(1.4,0,0),SliceProfile.local("Мира","Mira"),accent,true)
 			_story_object("stamped",Vector3(5.0,0.98,0),"12",accent)
 			_story_object("written",Vector3(10.0,1.67,0),"✎",accent)
 		"post_delivery":
@@ -117,13 +129,13 @@ func build_story_room(id: String, route: String) -> void:
 			else:
 				pieces = [[0,-0.35,5.8,"BELT"],[5.0,-0.05,2.5,"SORT"],[13,-0.23,3.7,"WINDOW 12"],[19.3,0.10,5.8,"DOOR"]]
 			_ferry(Vector3(9.2,0.25,0),1.6,panel,trim)
-			_story_object("recipient",Vector3(13.5,2.0 if route == "written" else 0.66,0),"MAIL",accent,route == "written")
+			_story_object("recipient",Vector3(13.5,1.40 if route == "written" else 0.66,0),"MAIL",accent,route == "written")
 			_story_object("buffer_exit",Vector3(20,1.10,0),"03",accent)
 		_:
 			pieces = [[0,-0.35,5.8,"WAIT"],[5.1,0.34,2.7,"FRAGMENT"],[13.8,0.50,3.3,"ECHO"],[18.9,0.02,5.5,"BRIDGE"]]
 			_ferry(Vector3(9.3,0.67,0),2.0,panel,trim)
-			_story_object("chalk",Vector3(1.7,0.70,0),"CHALK",accent,true)
-			_story_object("friend",Vector3(14,1.46,0),"?",accent,true)
+			_story_object("chalk",Vector3(1.7,0,0),SliceProfile.local("Мелок","Chalk"),accent,true)
+			_story_object("friend",Vector3(14,0.85,0),"?",accent,true)
 			_story_object("signal",Vector3(20,1.03,0),"01",accent)
 	for part in pieces:
 		_platform({"x":part[0],"y":part[1],"width":part[2],"name":part[3]},panel,trim)
@@ -145,13 +157,24 @@ func build_story_room(id: String, route: String) -> void:
 	camera_target = Vector3(0.8,1.35,0)
 
 func _story_object(id: String, at: Vector3, sign_text: String, accent: Color, character: bool = false) -> void:
-	story_objects[id] = at
 	var texture := cat.texture if character else _letter_texture()
-	var art := _billboard(texture,at + Vector3(0,0,-0.22),0.039)
+	if id == "mira" or (id == "recipient" and character):
+		texture = mira_texture
+	var center := at
+	const PIXEL := 0.039
 	if character:
-		art.modulate = Color("#8ccbc0") if id == "mira" else accent.lerp(Color.WHITE,0.30)
+		var bottom := texture.get_image().get_used_rect().end.y
+		center.y += (bottom - texture.get_height() * 0.5) * PIXEL
+	story_objects[id] = center
+	var art := _billboard(texture,center if character else center + Vector3(0,0,-0.14),PIXEL)
+	if character:
+		if texture != mira_texture:
+			art.modulate = accent.lerp(Color.WHITE,0.30)
 		art.flip_h = true
-	_box_label(sign_text,at+Vector3(0,0.67,-0.10),accent)
+	var nameplate := _box_label(sign_text,center+Vector3(0,0.66,0.07),Color("#fff3d7"))
+	nameplate.alpha_cut = Label3D.ALPHA_CUT_DISCARD
+	nameplate.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	nameplate.outline_size = 6
 
 func _ferry(at: Vector3, travel: float, panel: Material, trim: Material) -> void:
 	ferry_origin = at
