@@ -190,7 +190,14 @@ static func frames(tree: SceneTree, count: int) -> void:
 
 static func verify_campaign(game: Node, world: Node, profile: Node, errors: Array[String]) -> void:
 	game._finish_story()
-	for action in ["token","nico","antenna","payload","uplink"]:
+	if not _visit(game,world,"token",errors):
+		return
+	world.player.reset_at(world.story_objects["nico"])
+	game._unhandled_input(press("interact"))
+	if world.story_art["nico"].texture != world.nico_texture or game.portrait.texture != world.nico_portrait:
+		errors.append("Niko must have unique world art and a portrait in the quest")
+	game._finish_story()
+	for action in ["antenna","payload","uplink"]:
 		if not _visit(game,world,action,errors):
 			return
 	if not profile.progress.nico_delivered or game.scene != "buffer":

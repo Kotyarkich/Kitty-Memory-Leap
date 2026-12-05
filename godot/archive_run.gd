@@ -391,6 +391,8 @@ func _next_page() -> void:
 	var name := str(page[0])
 	if name == _tr("Мира","Mira"):
 		portrait.texture = world.mira_texture
+	elif name == _tr("Нико","Niko"):
+		portrait.texture = world.nico_portrait
 	elif world.arena and name == _tr("Резонатор","Resonator"):
 		portrait.texture = world.boss.texture
 	elif name in [_tr("Архивист","Archivist"),_tr("Кот","Cat")]:

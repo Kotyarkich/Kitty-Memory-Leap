@@ -3,6 +3,7 @@ extends "res://menu_world.gd"
 const Cat := preload("res://archive_cat.gd")
 const BossTexture := preload("res://assets/resonator.png")
 const CampaignMaps := preload("res://campaign_maps.gd")
+const CourierArt := preload("res://courier_art.gd")
 
 var player: Cat
 var room: Node3D
@@ -20,6 +21,8 @@ var chapter_room := ""
 var story_objects: Dictionary = {}
 var story_art: Dictionary = {}
 var mira_texture: Texture2D
+var nico_texture: Texture2D
+var nico_portrait: Texture2D
 var ferry: AnimatableBody3D
 var ferry_origin := Vector3.ZERO
 var ferry_travel := 0.0
@@ -51,6 +54,9 @@ func _ready() -> void:
 	image.fill_rect(Rect2i(8,3,7,2),Color("#38555f"))
 	image.fill_rect(Rect2i(9,2,5,1),Color("#527c84"))
 	mira_texture = ImageTexture.create_from_image(image)
+	var courier := CourierArt.nico_sprite()
+	nico_texture = ImageTexture.create_from_image(courier)
+	nico_portrait = ImageTexture.create_from_image(courier.get_region(Rect2i(2,0,21,21)))
 
 func build_room(is_arena: bool, is_tutorial: bool = false) -> void:
 	arena = is_arena
@@ -242,6 +248,8 @@ func _story_object(id: String, at: Vector3, sign_text: String, accent: Color, ch
 	var texture := cat.texture if character else _letter_texture()
 	if id in ["mira","mira_receipt","farewell_mira"] or (id == "recipient" and character):
 		texture = mira_texture
+	elif id == "nico":
+		texture = nico_texture
 	elif id in ["token","tape","spring","payload"]:
 		texture = _object_texture(id)
 	var center := at
@@ -253,14 +261,14 @@ func _story_object(id: String, at: Vector3, sign_text: String, accent: Color, ch
 	var art := _billboard(texture,center if character else center + Vector3(0,0,-0.14),PIXEL)
 	story_art[id] = art
 	if character:
-		if texture != mira_texture:
-			art.modulate = Color("#bcb2d4") if id == "nico" else accent.lerp(Color.WHITE,0.30)
+		if texture != mira_texture and texture != nico_texture:
+			art.modulate = accent.lerp(Color.WHITE,0.30)
 		art.flip_h = true
 		var body := StaticBody3D.new()
-		body.position = at + Vector3(0,0.29,0)
 		var collision := CollisionShape3D.new()
 		var shape := BoxShape3D.new()
-		shape.size = Vector3(0.74,0.58,0.44)
+		shape.size = Vector3(0.68,0.88,0.44) if id == "nico" else Vector3(0.74,0.58,0.44)
+		body.position = at + Vector3.UP*shape.size.y*0.5
 		collision.shape = shape
 		body.add_child(collision)
 		room.add_child(body)

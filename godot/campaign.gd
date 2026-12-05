@@ -205,7 +205,11 @@ func _cargo(id: String) -> void:
 	match id:
 		"nico":
 			cargo_stage = maxi(cargo_stage,1)
-			say("Нико","Niko","Ищу контейнер «Душа планеты 42». В нём последние позывные станции. Разверни антенну, и мы попробуем их передать.","I'm looking for the Soul of Planet 42. It's a container with the station's last callsigns. Raise the antenna and we'll try to send them.")
+			run._story([
+				_line("Нико","Niko","Я Нико, курьер. Ищу контейнер «Душа планеты 42». В нём последние позывные станции.","I'm Niko, a courier. I need to find the Soul of Planet 42. It's a container with the station's last callsigns."),
+				_line("Архивист","Archivist","Ты человек? Я таких здесь ещё не встречал.","You're human? I haven't met anyone like you here."),
+				_line("Нико","Niko","Да. Лампу я взял с дежурства. Можешь развернуть антенну? Я хочу, чтобы там снова зажёгся свет.","Yeah. I brought my shift lantern. Can you raise the antenna? I want to see the light come back on over there.")
+			],func(): run._resume("cargo"))
 		"antenna":
 			if cargo_stage >= 1:
 				cargo_stage = maxi(cargo_stage,2)
