@@ -254,7 +254,7 @@ static func verify_campaign(game: Node, world: Node, profile: Node, errors: Arra
 	for dish in ["dish_1","dish_2","dish_3"]:
 		game._spawn(0,world.story_objects[dish] + Vector3.LEFT*0.3,Vector3.RIGHT*16,0.11,"#a7ffe5")
 		game.campaign.tick(1.0/60.0)
-	for action in ["array_exit","service_note","dial_2","dial_1","switch_exit"]:
+	for action in ["array_exit","route_exit","service_note","dial_2","dial_1","switch_exit"]:
 		if not _visit(game,world,action,errors):
 			return
 	if game.scene != "cargo_switches" or game.campaign.cargo_stage != 0:
@@ -266,7 +266,7 @@ static func verify_campaign(game: Node, world: Node, profile: Node, errors: Arra
 	if game.scene != "cargo_switches":
 		errors.append("Leaving the freight route must preserve the current room")
 		return
-	for action in ["dial_2","dial_4","dial_1","switch_exit"]:
+	for action in ["dial_2","dial_4","dial_1","switch_exit","route_exit","route_exit"]:
 		if not _visit(game,world,action,errors):
 			return
 	if not is_instance_valid(world.ferry):
@@ -280,8 +280,10 @@ static func verify_campaign(game: Node, world: Node, profile: Node, errors: Arra
 	game.campaign.tick(1.0/60.0)
 	if profile.progress.deaths != prior_deaths + 1 or game.scene != "cargo_span":
 		errors.append("A bridge discharge must kill and restart the bridge")
-	if not _visit(game,world,"span_exit",errors):
+	if not _visit(game,world,"span_exit",errors) or not _visit(game,world,"route_exit",errors):
 		return
+	# Verify the geometry independently of the vent timing.
+	game.campaign.expedition.next_traps.fill(INF)
 	var tree: SceneTree = world.get_tree()
 	world.player.reset_at(Vector3(2.0,0.34,0))
 	await frames(tree,8)
@@ -291,12 +293,39 @@ static func verify_campaign(game: Node, world: Node, profile: Node, errors: Arra
 			errors.append("Vault jump couldn't reach shelf %.1f: %s" % [destination.x,world.player.position])
 			world.player.reset_at(Vector3(destination.x,destination.y+0.68,0))
 			await frames(tree,8)
-	for action in ["vault_exit","payload","vault_exit","uplink_b","uplink_a","uplink_b","uplink"]:
+	for action in ["vault_exit","payload","vault_exit","route_exit","route_exit"]:
+		if not _visit(game,world,action,errors):
+			return
+	if not _verify_guardian(game,world,profile,"cargo_customs",errors):
+		return
+	for action in ["route_exit","route_exit","uplink_b","uplink_a","uplink_b","uplink"]:
 		if not _visit(game,world,action,errors):
 			return
 	if not profile.progress.nico_delivered or game.scene != "buffer":
 		errors.append("Niko's delivery must return to the Buffer and persist")
-	for action in ["city_exit","tape","keeper","roofs","rescue","atlas_exit","spring"]:
+	for action in ["city_exit","tape","keeper","roofs","rescue"]:
+		if not _visit(game,world,action,errors):
+			return
+	world.player.reset_at(world.story_objects.atlas_exit)
+	game._unhandled_input(press("interact"))
+	if game.scene != "story" or world.chapter_room != "ruins_entry":
+		errors.append("Entering the ruins must start the collapse scene")
+		return
+	game._next_page()
+	if not world.collapse_started or world.ruin_debris.size() < 6:
+		errors.append("The collapsed passage must animate falling rubble")
+	game._finish_story()
+	if not profile.progress.ruins_blocked or world.ruin_debris[0].position.y > 1.0:
+		errors.append("The passage must remain buried after skipping the scene")
+	await _verify_expansion_jumps(game,world,errors)
+	game._open_chapter("ruins_entry")
+	for area in ["ruins_entry","ruins_stair","ruins_water","ruins_chute","ruins_beams","ruins_wires","ruins_clock","ruins_roof"]:
+		if game.scene != area or not _visit(game,world,"route_exit",errors):
+			errors.append("The ruin ascent skipped %s" % area)
+			return
+	if not _verify_guardian(game,world,profile,"ruins_engine",errors):
+		return
+	for action in ["route_exit","spring"]:
 		if not _visit(game,world,action,errors):
 			return
 	game.campaign.health = 1
@@ -305,7 +334,8 @@ static func verify_campaign(game: Node, world: Node, profile: Node, errors: Arra
 	game._finish_story()
 	if not profile.progress.atlas_won:
 		errors.append("A landed shot must finish the Watcher encounter")
-	for action in ["atlas_record","quiet_signal","mira_receipt","chalk_bridge","reserve","full_record"]:
+	for action in ["atlas_record","quiet_signal","route_note","route_exit","route_exit","route_exit","route_exit",
+		"mira_receipt","chalk_bridge","reserve","full_record","route_exit"]:
 		if not _visit(game,world,action,errors):
 			return
 	game.campaign.time = game.campaign.next_pulse
@@ -329,13 +359,73 @@ static func verify_campaign(game: Node, world: Node, profile: Node, errors: Arra
 	_visit(game,world,"farewell_chalk",errors)
 	world.player.reset_at(world.story_objects["send_letter"])
 	game._unhandled_input(press("interact"))
-	game._next_page()
-	game._next_page()
-	if world.chapter_room != "epilogue" or not game.painting.visible:
-		errors.append("The final cutscene did not reach the basement shot")
+	if game.pages.size() < 10:
+		errors.append("The expanded ending must include the recovery conversation")
+	for i in range(game.pages.size()):
+		game._next_page()
+	if world.chapter_room != "epilogue" or game.painting.visible:
+		errors.append("The final cutscene did not reach the animated basement")
+	profile.load_slot(3)
+	if profile.progress.get("campaign_completed",false):
+		errors.append("Completing the campaign must wait for the final cutscene")
+	game._finish_story()
 	profile.load_slot(3)
 	if not profile.progress.relics_complete or profile.progress.ending != "split" or not profile.progress.campaign_completed:
 		errors.append("The ending, relics, and campaign completion must survive reloading")
+
+static func _verify_guardian(game: Node, world: Node, profile: Node, id: String, errors: Array[String]) -> bool:
+	if game.scene != id or not is_instance_valid(world.boss) or not game.meter.visible:
+		errors.append("The guardian did not appear: %s" % id)
+		return false
+	if not _visit(game,world,"route_exit",errors) or game.scene != id:
+		errors.append("An active guardian must keep the exit locked")
+		return false
+	game.campaign.expedition.hp = 1
+	game._spawn(0,world.boss.position+Vector3.LEFT*0.3,Vector3.RIGHT*16,0.11,"#a7ffe5")
+	game.campaign.tick(1.0/60.0)
+	if id not in profile.progress.expedition_bosses or game.meter.visible:
+		errors.append("Guardian defeat did not save: %s" % id)
+		return false
+	game._retry_room()
+	if world.boss.visible or game.meter.visible:
+		errors.append("A defeated guardian must stay down on room reload")
+		return false
+	return true
+
+static func _verify_expansion_jumps(game: Node, world: Node, errors: Array[String]) -> void:
+	var tree: SceneTree = world.get_tree()
+	game.set_physics_process(false)
+	for id in game.Campaign.Expedition.NEXT:
+		if game.Campaign.Expedition.BOSSES.has(id):
+			continue
+		game._open_chapter(id)
+		world.player.reset_at(Vector3(2.0,0.34,0))
+		await frames(tree,8)
+		var platforms: Array = game.Campaign.Maps.ROOMS[id][4]
+		for index in range(1,platforms.size()):
+			var target: Array = platforms[index]
+			await jump_to(tree,world.player,target[0])
+			if absf(world.player.position.x-float(target[0])) > 0.70 or absf(world.player.position.y-float(target[1])-0.68) > 0.12:
+				errors.append("Geometry jump failed in %s, landing %d at %s" % [id,index,world.player.position])
+				world.player.reset_at(Vector3(target[0],float(target[1])+0.68,0))
+				await frames(tree,8)
+	game._open_chapter("ruins_water")
+	var platform: Dictionary = world.trap_platforms[0]
+	world.player.reset_at(platform.body.position + Vector3.UP*0.68)
+	await frames(tree,6)
+	world.tick_trap_platforms(0.1)
+	if platform.deadline <= 0.1:
+		errors.append("Standing on a crumbling platform must arm it")
+	world.tick_trap_platforms(0.75)
+	await frames(tree,2)
+	if not platform.shape.disabled or platform.surface.visible:
+		errors.append("Crumbling platforms must remove their collision and surface")
+	var grate: Dictionary = world.trap_platforms[1]
+	world.tick_trap_platforms(3.0-fposmod(grate.body.position.x*0.27,3.45))
+	await frames(tree,2)
+	if not grate.shape.disabled:
+		errors.append("A timed grate must switch off")
+	game.set_physics_process(true)
 
 static func _visit(game: Node, world: Node, action: String, errors: Array[String]) -> bool:
 	if not world.story_objects.has(action):
@@ -347,17 +437,19 @@ static func _visit(game: Node, world: Node, action: String, errors: Array[String
 	return true
 
 static func jump_to(tree: SceneTree, cat: CharacterBody3D, x: float) -> void:
-	Input.action_press("move_right")
+	var direction := signf(x-cat.position.x)
+	var action := "move_right" if direction > 0 else "move_left"
+	Input.action_press(action)
 	Input.action_press("jump")
 	await frames(tree, 16)
 	Input.action_release("jump")
 	await frames(tree, 4)
 	Input.action_press("jump")
 	for i in range(40):
-		if cat.position.x >= x - 0.27:
+		if direction*(x-cat.position.x) <= 0.27:
 			break
 		await tree.physics_frame
-	Input.action_release("move_right")
+	Input.action_release(action)
 	await frames(tree, 9)
 	Input.action_release("jump")
 	await frames(tree, 48)

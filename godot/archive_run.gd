@@ -238,7 +238,7 @@ func _open_chapter(id: String) -> void:
 	campaign.enter(id)
 	if DisplayServer.get_name() != "headless":
 		ambience.stop()
-		ambience.stream = _score(id in ["atlas","assembly","core"])
+		ambience.stream = _score(id in ["atlas","assembly","core"] or Campaign.Expedition.BOSSES.has(id))
 		ambience.pitch_scale = 0.83 if id == "buffer" else 0.95
 		if id != "quiet":
 			ambience.play()
@@ -373,7 +373,8 @@ func _resume(next: String) -> void:
 	scene = next
 	world.player.enabled = true
 	card.hide()
-	meter.visible = next == "boss"
+	meter.visible = next == "boss" or (next == "atlas" and not locale.progress.atlas_won) or (
+		Campaign.Expedition.BOSSES.has(next) and next not in locale.progress.expedition_bosses)
 	_context(next)
 
 func _story(items: Array, after: Callable, picture: String = "") -> void:
@@ -841,6 +842,22 @@ func _interface() -> void:
 	painting.size = Vector2(640,360)
 	painting.pivot_offset = painting.size*0.5
 	painting.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	var pixel_shader := Shader.new()
+	pixel_shader.code = """shader_type canvas_item;
+varying vec4 tint;
+void vertex() {
+	tint = COLOR;
+}
+void fragment() {
+	vec2 cell = floor(UV * vec2(320.0, 180.0)) + 0.5;
+	vec4 source = texture(TEXTURE, cell / vec2(320.0, 180.0));
+	float dither = mod(cell.x + cell.y, 2.0) - 0.5;
+	vec3 palette = floor(clamp(source.rgb * 31.0 + 0.5 + dither * 0.35, 0.0, 31.0)) / 31.0;
+	COLOR = tint * vec4(palette, source.a);
+}"""
+	var pixel_material := ShaderMaterial.new()
+	pixel_material.shader = pixel_shader
+	painting.material = pixel_material
 	painting.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(painting)
 	painting.hide()

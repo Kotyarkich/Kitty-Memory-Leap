@@ -1,50 +1,72 @@
 extends RefCounted
 
-# The delivery uniform uses the archive's copper and teal palette.
+# Copper ears, amber eyes and a teal delivery scarf distinguish the courier at game scale.
 static func nico_sprite() -> Image:
-	var pixels := [
+	const PIXELS := [
 		"........................",
-		".........KKKKK..........",
-		".......KKOOOOOKK........",
-		"......KOOHHOOOOOK.......",
-		".....KOHHOOOOOOOOK......",
-		".....KOHOKKKKOOOOK......",
-		"....KOHOKHHHHKOOOK......",
-		"....KOOHHHHHSSKOOOK.....",
-		"....KOOHHHSSSSKOOOK.....",
-		"....KOSHHSWESSSKOOK.....",
-		"....KOSSSSSESSSKOOK.....",
-		".....KOSSSSSSSSKOK......",
-		".....KOKSSSDSKKOOK......",
-		"......KKKSSSKKKKK.......",
-		".......KGGGGGKK.........",
-		"......KTTTGGGTK.........",
-		".....KTTTDTGTTTK........",
-		"....KTTTDDTTTTTK.KKK....",
-		"....KTTKDDTTTKTSKLLLK...",
-		"....KTTKDTBTTKSSKLYLK...",
-		".....KKTTTBTTTK.KLLLK...",
-		"......KTTTBTTTK.KKKKK...",
-		"......KTBTTTTTK.........",
-		"......KKKKKKKKK.........",
-		".......KPPKPPK..........",
-		".......KPPKPPK..........",
-		".......KPPKPPK..........",
-		"......KBBKKBBBK.........",
-		"......KKK..KKKK.........",
+		"....XX.........XX.......",
+		"...XRRX.......XRRX......",
+		"...XSRRX.....XRSRX......",
+		"...XSSRRXXXXXRRSSX......",
+		"...XSRRRRRRRRRRRSX......",
+		"..XRRRRRRRRRRRRRRRX.....",
+		"..XRRTRRTRRRTRRTRRX.....",
+		"..XRRTRRTRRRTRRTRRX.....",
+		"..XRRRRRRWRRRRRRRRX.....",
+		"...XRWWWWWWWWWWSRX......",
+		"....XWWWNWNWWWXX........",
+		".....XXXXXXXXX..........",
+		"....XBAAAAAAAX..........",
+		"..XXAAAAAAAABX......XX..",
+		"..XABXXBBBBBXX.....XRRX.",
+		"..XXX..XRRRRSX....XRRRX.",
+		".......XWRRRRX...XRRXX..",
+		".......XWRRRRX.XXRRX....",
+		"......XWWRSSRXXRRXX.....",
+		"......XWWSRSSRRXX.......",
+		"......XWWXWSXXXX........",
+		"......XXXXXXX...........",
 		"........................",
 	]
-	var palette := {
-		"K": Color("#162134"), "O": Color("#b95539"), "H": Color("#432c30"),
-		"S": Color("#ca8a6b"), "D": Color("#94604f"), "W": Color("#f9e6cd"),
-		"E": Color("#29545d"), "G": Color("#f2bb78"), "T": Color("#2f7780"),
-		"B": Color("#234452"), "P": Color("#3e5169"), "L": Color("#86dbc5"),
-		"Y": Color("#f5ffe2"),
-	}
-	var image := Image.create(24,pixels.size(),false,Image.FORMAT_RGBA8)
-	for y in range(pixels.size()):
-		for x in range(pixels[y].length()):
-			var color: String = pixels[y][x]
-			if palette.has(color):
-				image.set_pixel(x,y,palette[color])
+	const PALETTE := {"X":"#161c30","R":"#ce8259","S":"#9e4c41","W":"#f1ddaa","T":"#231f36",
+		"N":"#642b37","A":"#69daca","B":"#286f7d"}
+	var image := Image.create(24,PIXELS.size(),false,Image.FORMAT_RGBA8)
+	for y in range(PIXELS.size()):
+		for x in range(PIXELS[y].length()):
+			var pixel: String = PIXELS[y][x]
+			if PALETTE.has(pixel):
+				image.set_pixel(x,y,Color(PALETTE[pixel]))
+	for eye in [7,13]:
+		image.set_pixel(eye,8,Color("#ffd56f"))
+	return image
+
+static func guardian_sprite(drone: bool) -> Image:
+	var image := Image.create(38,30,false,Image.FORMAT_RGBA8)
+	var ink := Color("#18202b")
+	var shell := Color("#7d597e") if drone else Color("#887260")
+	var metal := Color("#dd9bb2") if drone else Color("#dabb8c")
+	var light := Color("#ff6688") if drone else Color("#ffd778")
+	if drone:
+		image.fill_rect(Rect2i(12,5,14,19),ink)
+		image.fill_rect(Rect2i(10,8,18,12),ink)
+		for x in [1,28]:
+			image.fill_rect(Rect2i(x,11,9,6),ink)
+			image.fill_rect(Rect2i(x+1,12,7,3),metal)
+			image.fill_rect(Rect2i(x+3,17,3,3),light)
+		image.fill_rect(Rect2i(12,9,14,10),shell)
+		image.fill_rect(Rect2i(15,11,8,5),metal)
+		image.fill_rect(Rect2i(17,12,4,3),light)
+		image.fill_rect(Rect2i(16,24,6,3),light)
+	else:
+		for y in range(3,28):
+			var inset := absi(15-y)/3
+			image.fill_rect(Rect2i(5+inset,y,28-inset*2,1),ink)
+			image.fill_rect(Rect2i(7+inset,y,24-inset*2,1),shell if y%5 else metal)
+		for x in [2,31]:
+			image.fill_rect(Rect2i(x,11,5,10),ink)
+			image.fill_rect(Rect2i(x+1,12,3,8),metal)
+		image.fill_rect(Rect2i(11,10,16,10),ink)
+		image.fill_rect(Rect2i(14,12,10,6),metal)
+		image.fill_rect(Rect2i(17,13,4,4),light)
+		image.fill_rect(Rect2i(18,4,2,5),metal)
 	return image

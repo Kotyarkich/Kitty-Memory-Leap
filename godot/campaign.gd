@@ -1,10 +1,13 @@
 extends RefCounted
 
 const Maps := preload("res://campaign_maps.gd")
+const Expedition := preload("res://expedition.gd")
 const DISHES := ["dish_1","dish_2","dish_3"]
 const CODE := ["dial_2","dial_4","dial_1"]
 const RELICS := ["token","tape","spring"]
 const ACTIONS := {
+	"route_exit": ["пройти дальше","move on"],
+	"route_note": ["осмотреть находку","inspect the item"],
 	"token": ["осмотреть жетон маршрута 42","inspect the Route 42 token"],
 	"tape": ["прослушать кассету","play the cassette"],
 	"spring": ["поднять пружинный брелок","pick up the spring keyring"],
@@ -47,6 +50,7 @@ const ACTIONS := {
 }
 
 var run: Node
+var expedition: Expedition
 var time := 0.0
 var next_pulse := 0.0
 var health := 0
@@ -59,6 +63,7 @@ var cargo_stage := 0
 
 func _init(game: Node) -> void:
 	run = game
+	expedition = Expedition.new(game)
 
 func enter(id: String) -> void:
 	time = 0
@@ -70,6 +75,12 @@ func enter(id: String) -> void:
 	rewind_at = run.world.player.position
 	run.fire = 0
 	health = 16
+	expedition.enter(id)
+	if id == "ruins_entry":
+		if SliceProfile.progress.ruins_blocked:
+			run.world.place_ruin_debris()
+		else:
+			_ruins_intro()
 	if id == "atlas":
 		run.world.boss.visible = not bool(SliceProfile.progress.atlas_won)
 		run.meter.max_value = health
@@ -97,7 +108,38 @@ func hint(action: String) -> String:
 		"core":
 			return SliceProfile.local("Сигналы узлов %d/3 переживают откат.","Relay signals survive a rewind. %d/3.") % signals.size()
 		"quiet": return SliceProfile.local("Пока музыку заглушили, прислушайся к шагам.","With the music gone, listen to your footsteps.")
-	return ""
+	return expedition.hint()
+
+func _ruins_intro() -> void:
+	var collapse := _line("Архивист","Archivist","Проход просел. Обратно к городу уже не выбраться.","The passage collapsed. There's no way back to the city through here.")
+	collapse.append(func():
+		run._play("hit",0.53)
+		run.world.animate_ruin_collapse())
+	run._story([
+		_line("Архивист","Archivist","За этой дверью была лестница. Странно, я помню, как здесь скрипели ступеньки.","There was a staircase behind this door. Strange. I remember how those steps creaked."),
+		collapse,
+		_line("Канал 01","Channel 01","Вижу твою тень на верхних этажах. Поднимайся. Я попробую удержать свет.","I can see your shadow on the upper floors. Climb. I'll try to keep the lights on.")
+	],func():
+		SliceProfile.progress.ruins_blocked = true
+		SliceProfile.save_slot()
+		run.world.place_ruin_debris()
+		run._resume("ruins_entry"))
+
+func _expedition_action(id: String) -> void:
+	if id == "route_note":
+		var note: Array = Expedition.NOTES.get(run.scene,[])
+		if not note.is_empty():
+			say("Архивная заметка","Archive note",note[0],note[1])
+		return
+	var room := expedition.next_room()
+	if room.is_empty():
+		return
+	if Expedition.BOSSES.has(run.scene) and not expedition.cleared():
+		say("Архивист","Archivist","Выход заперт, пока работает охрана.","The exit is locked while the guardian is active.")
+	elif run.scene.begins_with("cargo"):
+		_cargo_checkpoint(room)
+	else:
+		run._chapter_checkpoint(room)
 
 func say(ru: String,en: String, text_ru: String,text_en: String) -> void:
 	var id: String = run.scene
@@ -114,6 +156,8 @@ func act(id: String) -> void:
 		_relic(id)
 		return
 	match id:
+		"route_exit","route_note":
+			_expedition_action(id)
 		"keeper":
 			visited[id] = true
 			say("Привратница","Gatekeeper","Жильцы сами попросили запереть эти комнаты. Но ставни уже падают. Выбирай: крыши или канал.","The residents asked me to lock those rooms. The shutters are falling. Choose the rooftops or the canal.")
@@ -132,7 +176,7 @@ func act(id: String) -> void:
 				say("Перевозчик","Ferryman","Лодка прошла под ставнями. Дальше тебя пустят в Атлас.","The boat made it under the shutters. You can go on to the Atlas.")
 		"atlas_exit":
 			if SliceProfile.progress.get("city_rescued",false):
-				run._chapter_checkpoint("atlas")
+				run._chapter_checkpoint("ruins_entry")
 			else:
 				say("Архивист","Archivist","На площадке ещё ждут жители.","The residents are still waiting at the refuge.")
 		"atlas_record":
@@ -146,7 +190,7 @@ func act(id: String) -> void:
 			run._play("letter",0.58)
 			_transition([
 				_line("Канал 01","Channel 01","Тук, тук, тук… тук.","Knock, knock, knock… knock."),
-				_line("Архивист","Archivist","Пауза перед последним ударом. Я знал, что она будет.","The pause before the last knock. I knew it would be there.")],"assembly")
+				_line("Архивист","Archivist","Пауза перед последним ударом. Я знал, что она будет.","The pause before the last knock. I knew it would be there.")],"relay_gallery")
 		"mira_receipt":
 			SliceProfile.progress.receipt = true
 			SliceProfile.save_slot()
@@ -170,7 +214,7 @@ func act(id: String) -> void:
 				_line("Камера за дверью","Hall camera","На табличке за дверью написано «Кабинет информатики». Ты вспоминаешь, как дверь запирали ключом.","The sign on the door says “Computer Lab.” You remember a key turning in the lock."),
 				_line("Архивист","Archivist","Я недавно перевёлся в девятый класс. Учитель попросил остаться после уроков. Это я стучал в дверь подвала.","I'd just transferred into ninth grade. The teacher asked me to stay after class. I was the one knocking on the basement door."),
 				_line("Ядро","Core","Твоё тело живо. Образ кота я нашло на полях твоей тетради. Удержание защищает тебя, пока я вижу твоё состояние.","Your body is alive. I found the cat in the margin of your notebook. Keeping you here lets me monitor your condition."),
-				_line("Архивист","Archivist","Можешь открыть дверь? Я сам решу, выходить ли мне.","Can you open the door? I'll decide whether to go through.")],"core")
+				_line("Архивист","Archivist","Можешь открыть дверь? Я сам решу, выходить ли мне.","Can you open the door? I'll decide whether to go through.")],"relay_gate")
 		"node_a","node_b","node_c":
 			if not signals.has(id):
 				signals.append(id)
@@ -235,7 +279,7 @@ func _cargo(id: String) -> void:
 				say("Архивист","Archivist","Сначала поговорю с курьером.","I'll talk to the courier first.")
 		"array_exit":
 			if signals.size() == DISHES.size():
-				_cargo_checkpoint("cargo_switches")
+				_cargo_checkpoint("cargo_signal")
 			else:
 				say("Ворота","Gate","Жду сигнала от всех трёх отражателей.","Waiting for all three reflectors.")
 		"service_note":
@@ -253,11 +297,11 @@ func _cargo(id: String) -> void:
 				run._play("hit",0.72)
 		"switch_exit":
 			if cargo_stage == CODE.size():
-				_cargo_checkpoint("cargo_span")
+				_cargo_checkpoint("cargo_coolant")
 			else:
 				say("Затвор","Shutter","Введи код на кнопках коммутатора.","Enter the code on the switchboard.")
 		"span_exit":
-			_cargo_checkpoint("cargo_vault")
+			_cargo_checkpoint("cargo_ramp")
 		"payload":
 			cargo_stage = 1
 			run.world.story_art[id].hide()
@@ -266,7 +310,7 @@ func _cargo(id: String) -> void:
 			say("Контейнер 42","Payload 42","Внутри три позывных и записка: «Если услышишь нас, ответь чем угодно».","Inside are three callsigns and a note: “If you hear us, say anything.”")
 		"vault_exit":
 			if cargo_stage == 1:
-				_cargo_checkpoint("cargo_uplink")
+				_cargo_checkpoint("cargo_cold")
 			else:
 				say("Архивист","Archivist","Я оставил контейнер на стеллаже.","I left the payload on the rack.")
 		"uplink_a":
@@ -359,21 +403,59 @@ func _choose_ending(id: String) -> void:
 				_line("Мира","Mira","Отнесу письмо, если связь упадёт.","I'll carry the letter if the link drops.")],func(): run._resume("dispatch"))
 
 func _epilogue() -> void:
-	SliceProfile.progress.campaign_completed = true
-	SliceProfile.save_slot()
-	var basement := _line("Ручное восстановление","Manual recovery","Щёлкает переключатель. В коридоре шаги учителя. На кушетке в подвале один палец едва заметно сгибается.","The switch clicks. The teacher's footsteps echo down the hall. On a cot in the basement, one finger moves.")
+	var ending: String = SliceProfile.progress.ending
+	var pages := [
+		_line("Исходящие","Outbox","Ты ставишь штамп «Завтра, 07:41» и держишь конверт над щелью. Впервые за весь день часы идут вперёд.","You stamp the envelope “Tomorrow, 07:41” and hold it over the slot. For the first time all day, the clock runs forward."),
+		_line("Архивист","Archivist","Если письмо уйдёт в первую копию стола, я снова прочитаю его и решу, будто это подсказка от незнакомца.","If this goes back to the first Desktop snapshot, I'll read it again and think a stranger left me a clue."),
+		_line("Ядро","Core","Можешь подписаться своим именем. Имя находится в исходной записи. Я могу тебе его назвать.","You can sign it with your name. It's in the original recording. I can tell you."),
+		_line("Архивист","Archivist","Спроси меня, хочу ли я его услышать. В прошлый раз вы приняли ответ на другой вопрос.","Ask me if I want to hear it. Last time, you took my answer to a different question."),
+		_line("Ядро","Core","Хочешь узнать имя сейчас?","Do you want to hear your name now?"),
+		_line("Архивист","Archivist","Я хочу услышать, как меня зовут снаружи. После того как проснусь.","I want to hear someone call my name on the outside. After I wake up."),
+	]
+	match ending:
+		"evidence":
+			pages.append(_line("Канал 01","Channel 01","Я вынес запись из кабинета. Там слышно, как учитель запирает дверь. Если он подойдёт, я не дам ему забрать её.","I got the tape out of the lab. You can hear him lock the door. If he comes after it, I won't let him take it."))
+			pages.append(_line("Архивист","Archivist","Оставь копию там, где он её не найдёт. В следующий раз нам может понадобиться свидетель.","Leave a copy where he won't find it. Next time, we might need a witness."))
+		"evacuate":
+			pages.append(_line("Мира","Mira","В резерве всем досталось по комнате. Я приоткрыла окна. До сих пор не знаю, что будет, если здесь пойдёт дождь.","Everyone in the reserve got a room. I cracked the windows. I still don't know what'll happen if it rains in here."))
+			pages.append(_line("Архивист","Archivist","Запиши их имена, пока у тебя есть бумага. Когда выберусь, я хочу знать, за кем возвращаться.","Write their names down while you have paper. When I get out, I want to know who to come back for."))
+		"split":
+			if SliceProfile.progress.farewell == "farewell_mira":
+				pages.append(_line("Мира","Mira","Мне оставили одну почтовую щель и ворох пустых конвертов. Есть с чего начать.","They left me one mail slot and a stack of empty envelopes. It's somewhere to start."))
+			else:
+				pages.append(_line("Мелок","Chalk","Поставил свою мелодию на повтор. Если с той стороны услышу ответ, сделаю потише и подожду.","I put my tune on repeat. If I hear an answer from the other side, I'll turn it down and wait."))
+			pages.append(_line("Канал 01","Channel 01","Запись у меня. Слабая, но в ней слышно, что ты дважды попросил открыть дверь.","I have the tape. It's faint, but I can hear you ask him twice to open the door."))
+	if SliceProfile.progress.nico_delivered:
+		pages.append(_line("Канал 42","Channel 42","Курьер просил передать: письмо идёт и в обратную сторону. Знаем по опыту.","The courier says a letter can travel both ways. We know from experience."))
+	pages.append_array([
+		_line("Канал 01","Channel 01","Снаружи нашёл два переключателя. Один подписан «Стоп», второй «Ручное восстановление». Какой тебе нужен?","I found two switches out here. One says Stop. The other says Manual Recovery. Which one do you need?"),
+		_line("Ядро","Core","Ручное восстановление оставит архив включённым. Для выхода нужны две вещи: твой ответ отсюда и щелчок переключателя снаружи.","Manual Recovery keeps the archive alive. The exit needs two things: your answer from here and someone to throw the switch outside."),
+		_line("Архивист","Archivist","После четвёртого удара. Как в детстве. Пока слышишь паузу, подожди.","After the fourth knock. Like when we were kids. Wait through the pause."),
+	])
+	var contact := _line("Канал 01","Channel 01","Три удара. Пауза. Четвёртый. Теперь я держу переключатель. Ты чувствуешь руку?","Three knocks. A pause. The fourth. I'm holding the switch. Can you feel your hand?")
+	contact.append(func():
+		run._play("heart",0.75)
+		run.world.animate_outbox())
+	pages.append(contact)
+	var basement := _line("Подвал","Basement","Сначала возвращается холод, потом вес руки. Один палец сгибается. За дверью кто-то останавливается.","Cold comes back first, then the weight of a hand. One finger bends. Someone stops outside the door.")
 	basement.append(func():
 		run.world.build_final_shot()
-		run._show_painting("finale"))
-	run._story([
-		_line("Исходящие","Outbox","Герой ставит штамп «Завтра, 07:41» и проталкивает конверт в щель. Сброс отправляет его в первую целую копию Рабочего стола.","You stamp the letter “Tomorrow, 07:41” and slide it through. The reset carries it back to the first intact Desktop snapshot."),
-		_line("Канал 01","Channel 01","Ты стучал четыре раза. Мы же так в детстве договаривались.","You knocked four times. That's what we agreed when we were kids."),
-		basement,
-		_line("Конец","The End","A Letter Dated Tomorrow","A Letter Dated Tomorrow")
-	],func(): run.exited.emit())
+		run._clear_painting()
+		run._play("wave",0.52))
+	pages.append(basement)
+	pages.append(_line("Голос за дверью","Voice outside","Если он уже ответил, почему на экране всё ещё двое?","If he's already answered, why are there still two on the screen?"))
+	pages.append(_line("Продолжение следует","To be continued","A Letter Dated Tomorrow","A Letter Dated Tomorrow"))
+	run._story(pages,func():
+		SliceProfile.progress.campaign_completed = true
+		SliceProfile.save_slot()
+		run.exited.emit())
 
 func tick(delta: float) -> void:
 	time += delta
+	var scene: String = run.scene
+	expedition.tick(delta)
+	if run.scene != scene or time == 0.0:
+		return
 	if run.scene == "atlas" and not SliceProfile.progress.atlas_won:
 		_watch(delta)
 	elif run.scene == "core":
@@ -399,7 +481,18 @@ func _watch(delta: float) -> void:
 			if dwell[candidate] > dwell[hotspot]:
 				hotspot = candidate
 		dwell[hotspot] = float(dwell[hotspot])*0.56
-		run._mark(Vector3(hotspot,4.5,0),Vector3(0,-5.8,0),0.38,0.8)
+		var pattern := floori(next_pulse)%3
+		match pattern:
+			0: run._mark(Vector3(hotspot,4.5,0),Vector3.DOWN*5.8,0.38,0.8)
+			1:
+				var side := 1.0 if at.x >= 10.0 else -1.0
+				var edge := 0.0 if side > 0 else 21.5
+				run._mark(Vector3(edge,0.65,0),Vector3.RIGHT*side*6.4,0.3,0.75)
+				if health <= 8:
+					run._mark(Vector3(edge,2.24,0),Vector3.RIGHT*side*6.4,0.24,1.0)
+			2:
+				for offset in [-2.0,2.0]:
+					run._mark(Vector3(clampf(hotspot+offset,1.0,20.0),0.15,0),Vector3.UP*5.5,0.28,0.74)
 		next_pulse = time + (2.15 if health > 8 else 1.55)
 	run._try_fire(delta)
 	run._tick_marks(delta)

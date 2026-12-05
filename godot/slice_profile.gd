@@ -27,6 +27,7 @@ const CONTROLS := ["move_left","move_right","jump","shoot","interact","restart"]
 const ALTERNATES := {"move_left":KEY_LEFT,"move_right":KEY_RIGHT,"jump":KEY_SPACE}
 const EMPTY_SLOT := {"version": 1, "checkpoint": "tutorial", "intro_seen": false, "letter": false, "won": false, "deaths": 0,
 	"mail_route": "", "mail_delivered": false, "memory": "", "relics": [], "relics_complete": false,
+	"ruins_blocked": false, "expedition_bosses": [],
 	"cargo_return": "buffer", "cargo_checkpoint": "cargo", "nico_delivered": false, "city_route": "", "atlas_won": false, "reserve": false, "ending": ""}
 
 var settings := DEFAULTS.duplicate()

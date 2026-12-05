@@ -20,6 +20,10 @@ var tutorial := false
 var chapter_room := ""
 var story_objects: Dictionary = {}
 var story_art: Dictionary = {}
+var trap_platforms: Array[Dictionary] = []
+var ruin_debris: Array[MeshInstance3D] = []
+var collapse_started := false
+var collapse_motion: Tween
 var mira_texture: Texture2D
 var nico_texture: Texture2D
 var nico_portrait: Texture2D
@@ -56,7 +60,7 @@ func _ready() -> void:
 	mira_texture = ImageTexture.create_from_image(image)
 	var courier := CourierArt.nico_sprite()
 	nico_texture = ImageTexture.create_from_image(courier)
-	nico_portrait = ImageTexture.create_from_image(courier.get_region(Rect2i(2,0,21,21)))
+	nico_portrait = ImageTexture.create_from_image(courier.get_region(Rect2i(0,0,24,20)))
 
 func build_room(is_arena: bool, is_tutorial: bool = false) -> void:
 	arena = is_arena
@@ -73,8 +77,14 @@ func build_room(is_arena: bool, is_tutorial: bool = false) -> void:
 	_build_desktop_or_arena(level,panel,trim)
 
 func _replace_room() -> void:
+	if collapse_motion != null:
+		collapse_motion.kill()
+		collapse_motion = null
 	story_objects.clear()
 	story_art.clear()
+	trap_platforms.clear()
+	ruin_debris.clear()
+	collapse_started = false
 	chapter_room = ""
 	ferry = null
 	if is_instance_valid(room):
@@ -164,14 +174,20 @@ func build_story_room(id: String, route: String) -> void:
 				var rail: Array = info[6]
 				_ferry(Vector3(rail[0],rail[1],0),rail[2],panel,trim)
 	for part in pieces:
-		_platform({"x":part[0],"y":part[1],"width":part[2],"name":part[3]},panel,trim)
-	_mesh(Vector3(10,4,-10),Vector3(46,15,0.8),dark)
+		_platform({"x":part[0],"y":part[1],"width":part[2],"name":part[3],"trap":part[4] if part.size() > 4 else ""},panel,trim)
+	_mesh(Vector3(10,5,-10),Vector3(46,20,0.8),dark)
 	if id in ["city","city_rescue","core","quiet"] or id.begins_with("cargo"):
 		_campaign_scenery(id,dark,panel,trim)
+	elif id.begins_with("ruins") or id.begins_with("relay"):
+		_expedition_scenery(id,dark,panel,trim)
 	else:
 		_draw_archive_shelves(dark,panel,trim)
 	_room_light(Vector3(4,3,3.3),accent,3.5,16)
 	_room_light(Vector3(17,4,3.0),accent,4.6,16)
+	if id.begins_with("ruins") or id.begins_with("relay") or id.begins_with("cargo"):
+		_room_light(Vector3(15,7.2,2.5),accent,3.4,16)
+	if id in ["ruins_engine","cargo_customs"]:
+		boss = _billboard(ImageTexture.create_from_image(CourierArt.guardian_sprite(id == "cargo_customs")),Vector3(11.5,2.8,0),0.059)
 	if id == "atlas":
 		boss = _billboard(BossTexture,Vector3(15.0,2.2,0),0.034)
 		boss.modulate = Color("#f88da4")
@@ -192,6 +208,9 @@ func _draw_archive_shelves(dark: Material, panel: Material, trim: Material) -> v
 		_mesh(Vector3(x,6.1,-2.0),Vector3(0.07,2.3,0.07),dark)
 
 func _campaign_scenery(id: String, dark: Material, panel: Material, trim: Material) -> void:
+	if id.begins_with("cargo"):
+		_cargo_scenery(id,dark,panel,trim)
+		return
 	match id:
 		"city","city_rescue":
 			for block in range(12):
@@ -206,15 +225,6 @@ func _campaign_scenery(id: String, dark: Material, panel: Material, trim: Materi
 			for x in [2.5,9.2,15.0,21.5]:
 				_mesh(Vector3(x,1.80,-2.1),Vector3(0.075,3.6,0.075),dark)
 				_mesh(Vector3(x+0.23,3.54,-2.1),Vector3(0.55,0.11,0.24),trim)
-		"cargo","cargo_array","cargo_switches","cargo_span","cargo_vault","cargo_uplink":
-			for x in [0.0,9.0,18.0]:
-				_ring(Vector3(x,2.3,-5.4),2.75,0.12,panel)
-				_ring(Vector3(x,2.3,-5.24),2.63,0.032,trim)
-				_mesh(Vector3(x,2.3,-5.52),Vector3(0.14,5.0,0.7),dark)
-				_mesh(Vector3(x,2.3,-5.51),Vector3(5.0,0.15,0.7),dark)
-			for x in [3.5,11.5,17.0]:
-				_mesh(Vector3(x,0.05,-2.0),Vector3(1.45,0.96,0.91),panel)
-				_mesh(Vector3(x-0.31,0.43,-1.53),Vector3(0.45,0.10,0.03),trim)
 		"core":
 			for x in [0.0,9.5,19.0]:
 				_ring(Vector3(x,2.8,-6.0),3.35,0.18,panel)
@@ -228,6 +238,105 @@ func _campaign_scenery(id: String, dark: Material, panel: Material, trim: Materi
 				var x := -4.0+index*3.5
 				_mesh(Vector3(x,1.9,-5.8),Vector3(0.32,7.1,0.50),dark).rotation.z = 0.11
 				_mesh(Vector3(x+1.0,1.9,-5.79),Vector3(0.024,2.0,0.028),panel)
+
+func _cargo_scenery(id: String, dark: Material, panel: Material, trim: Material) -> void:
+	var cooling := id in ["cargo_coolant","cargo_cold","cargo_crusher"]
+	for i in range(3):
+		var x := i*9.0
+		var y := 3.3 + i*0.85
+		if cooling:
+			_mesh(Vector3(x,y,-5.55),Vector3(4.3,6.1,0.48),panel)
+			for row in range(7):
+				_mesh(Vector3(x,y+row*0.65-2.0,-5.22),Vector3(3.65,0.095,0.14),trim if row%3 == i else dark)
+		else:
+			_ring(Vector3(x,y,-5.4),2.75,0.12,panel)
+			_ring(Vector3(x,y,-5.24),2.63,0.032,trim)
+			_mesh(Vector3(x,y,-5.52),Vector3(0.14,5.0,0.7),dark)
+			_mesh(Vector3(x,y,-5.51),Vector3(5.0,0.15,0.7),dark)
+	for x in [3.5,11.5,17.0]:
+		_mesh(Vector3(x,0.05,-2.0),Vector3(1.45,0.96,0.91),panel)
+		_mesh(Vector3(x-0.31,0.43,-1.53),Vector3(0.45,0.10,0.03),trim)
+
+func _expedition_scenery(id: String, dark: Material, panel: Material, trim: Material) -> void:
+	if id.begins_with("ruins"):
+		for i in range(9):
+			var x := -5.0+i*3.85
+			_mesh(Vector3(x,3.4,-6.45),Vector3(0.52,13.8,0.74),panel).rotation.z = (i%3-1)*0.065
+			for floor in range(4):
+				if (floor*3+i)%7 == 2:
+					continue
+				var y := floor*2.45+0.32
+				_mesh(Vector3(x+1.85,y,-6.3),Vector3(3.5,0.24,0.5),panel).rotation.z = ((i+floor)%3-1)*0.08
+				_mesh(Vector3(x+1.2,y+1.28,-6.69),Vector3(0.88,1.2,0.15),dark)
+				if (floor+i)%4 == 0:
+					_mesh(Vector3(x+1.2,y+1.85,-6.57),Vector3(0.83,0.046,0.04),trim)
+		if id == "ruins_entry":
+			for i in range(12):
+				var at := Vector3(2.35 + (i%4)*0.44,3.2 + (i/4)*0.49,-0.35-(i%3)*0.09)
+				var brick := _mesh(at,Vector3(0.65,0.38,0.45),panel if i%3 else dark)
+				brick.rotation.z = ((i*7)%9-4)*0.07
+				ruin_debris.append(brick)
+		return
+	for i in range(10):
+		var x := -3.5+i*3.0
+		if id == "relay_garden":
+			var plant := _mesh(Vector3(x,2.5,-6.1),Vector3(0.16,5.5,0.15),trim)
+			plant.rotation.z = ((i%3)-1)*0.17
+			for stem in range(4):
+				_mesh(Vector3(x+(stem%2*2-1)*0.47,1.05+stem*1.02,-6.04),Vector3(1.08,0.17,0.15),panel).rotation.z = 0.42*(stem%2*2-1)
+		else:
+			_mesh(Vector3(x,2.8,-6.2),Vector3(2.4,6.4,0.4),panel)
+			for row in range(7):
+				_mesh(Vector3(x,0.48+row*0.7,-5.97),Vector3(1.6,0.08,0.07),trim if (row+i)%5 == 0 else dark)
+
+func animate_ruin_collapse() -> void:
+	if collapse_started:
+		return
+	collapse_started = true
+	kick = 0.24
+	collapse_motion = room.create_tween().set_parallel()
+	for i in range(ruin_debris.size()):
+		var brick := ruin_debris[i]
+		collapse_motion.tween_property(brick,"position",_debris_position(i),0.48+(i%4)*0.075).set_delay((i%3)*0.06).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+		collapse_motion.tween_property(brick,"rotation:z",0.36*((i%3)-1),0.55)
+
+func place_ruin_debris() -> void:
+	if collapse_motion != null:
+		collapse_motion.kill()
+		collapse_motion = null
+	for i in range(ruin_debris.size()):
+		ruin_debris[i].position = _debris_position(i)
+		ruin_debris[i].rotation.z = 0.36*((i%3)-1)
+
+func _debris_position(i: int) -> Vector3:
+	return Vector3(2.42+(i%6)*0.30,0.12+floorf(i/6.0)*0.32,-0.72-(i%3)*0.11)
+
+func animate_outbox() -> void:
+	var at := player.position + Vector3(0.40,0.62,0.1)
+	var envelope := _billboard(_letter_texture(),at,0.048)
+	var motion := room.create_tween().set_parallel().set_trans(Tween.TRANS_SINE)
+	motion.tween_property(envelope,"position",at+Vector3(1.60,1.58,-2.4),1.1).set_ease(Tween.EASE_IN)
+	motion.tween_property(envelope,"rotation:z",-0.65,1.1)
+	motion.tween_property(envelope,"modulate:a",0.0,0.52).set_delay(0.57)
+	motion.chain().tween_callback(envelope.queue_free)
+
+func animate_guardian_fall() -> void:
+	var fallen := boss
+	var tween := room.create_tween().set_parallel().set_trans(Tween.TRANS_QUAD)
+	tween.tween_property(fallen,"rotation:z",-1.45,0.75)
+	tween.tween_property(fallen,"position:y",-2.3,0.95).set_ease(Tween.EASE_IN)
+	tween.tween_property(fallen,"modulate:a",0.0,0.90)
+	tween.chain().tween_callback(fallen.hide)
+	var debris := room.create_tween().set_parallel().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	var ember := _surface(Color("#ff917a"),0.90)
+	for i in range(10):
+		var at := fallen.position + Vector3(sin(i*2.4)*0.66,cos(i*2.4)*0.44,0.14)
+		var chip := _mesh(at,Vector3(0.12+float(i%4)*0.035,0.08,0.08),ember)
+		debris.tween_property(chip,"position",at+Vector3(sin(i*3.1)*1.85,-3.55,0.0),0.70+i*0.03)
+		debris.tween_property(chip,"rotation:z",(i%2*2-1)*2.6,0.90)
+		debris.tween_property(chip,"scale",Vector3.ZERO,0.86+i*0.025)
+		chip.get_tree().create_timer(1.15).timeout.connect(chip.queue_free)
+	kick = 0.19
 
 func _ring(at: Vector3, radius: float, width: float, material: Material) -> void:
 	if not render_meshes:
@@ -355,7 +464,7 @@ func build_final_shot() -> void:
 	camera.position = Vector3(0.8,2.25,5.4)
 	camera.look_at(Vector3(0.0,1.22,0))
 	camera.fov = 36
-	var motion := create_tween().set_trans(Tween.TRANS_SINE)
+	var motion := room.create_tween().set_trans(Tween.TRANS_SINE)
 	motion.tween_property(finger,"rotation:z",-0.38,0.40).set_delay(1.3)
 
 func _build_tutorial(panel: Material, trim: Material) -> void:
@@ -420,8 +529,17 @@ func _platform(spec: Dictionary, panel: Material, trim: Material) -> void:
 	shape.size = size
 	col.shape = shape
 	body.add_child(col)
-	_mesh(at, size, panel)
-	_mesh(at + Vector3(0, 0.29, 0.54), Vector3(size.x - 0.05, 0.065, 0.025), trim)
+	var surface := _mesh(at, size, panel)
+	var edge := _mesh(at + Vector3(0, 0.29, 0.54), Vector3(size.x - 0.05, 0.065, 0.025), trim)
+	var trap := str(spec.get("trap",""))
+	if not trap.is_empty():
+		var color := Color("#ec9852") if trap == "fall" else Color("#72efd3")
+		var indicator := _surface(color,0.72)
+		edge.material_override = indicator
+		trap_platforms.append({"kind":trap,"body":body,"shape":col,"surface":surface,"edge":edge,
+			"width":size.x,"indicator":indicator,"base":color,"deadline":0.0,"off_until":0.0})
+		for i in range(int(size.x/0.43)):
+			_mesh(at+Vector3(-size.x*0.44+i*0.43,0.07,0.54),Vector3(0.18,0.035,0.027),indicator).reparent(surface,true)
 	_box_label(str(spec.name), at + Vector3(-size.x * 0.32, -0.06, 0.538), Color("#b9c9d3"))
 	if grid.mesh_library == null:
 		var library := MeshLibrary.new()
@@ -434,6 +552,33 @@ func _platform(spec: Dictionary, panel: Material, trim: Material) -> void:
 		grid.mesh_library = library
 	for i in range(int(size.x * 0.60)):
 		grid.set_cell_item(grid.local_to_map(at + Vector3(size.x * 0.28 - i*0.5, -0.16, 0.58)), 0)
+
+func tick_trap_platforms(elapsed: float) -> void:
+	for trap in trap_platforms:
+		var at: Vector3 = trap.body.position
+		var close: bool = absf(player.position.x-at.x) < trap.width*0.5 + 0.18
+		var top := at.y+0.68
+		var warn := false
+		var active := true
+		if trap.kind == "fall":
+			if trap.deadline == 0.0 and elapsed >= trap.off_until and player.is_on_floor() and close and absf(player.position.y-top) < 0.075:
+				trap.deadline = elapsed + (0.32 if chapter_room.begins_with("cargo") else 0.52)
+			if trap.deadline > 0.0 and elapsed >= trap.deadline:
+				trap.off_until = elapsed+1.8
+				trap.deadline = 0.0
+			warn = trap.deadline > 0.0
+			active = elapsed >= trap.off_until
+		else:
+			var cycle := fposmod(elapsed + at.x*0.27,3.45)
+			warn = cycle >= 2.03 and cycle < 2.53
+			active = cycle < 2.53
+		if active and trap.shape.disabled and close and absf(player.position.y-at.y) < 0.62:
+			active = false
+		if trap.shape.disabled == active:
+			trap.shape.set_deferred("disabled",not active)
+		trap.surface.visible = active
+		trap.edge.visible = active or fposmod(elapsed*3,1.0) < 0.23
+		trap.indicator.emission = Color("#ff5936") if warn and fposmod(elapsed*9,1.0) < 0.65 else trap.base
 
 func _wall(x: float) -> void:
 	var body := StaticBody3D.new()
@@ -529,7 +674,10 @@ func _process(delta: float) -> void:
 		return
 	time += delta
 	var focus_x := 0.0 if arena else clampf(player.position.x + 1.5, 0.7, 19.3 if tutorial or not chapter_room.is_empty() else 16.0)
-	camera_target = camera_target.lerp(Vector3(focus_x, 1.8 if arena else 1.35, 0), 1.0 - exp(-5.5*delta))
+	var follow_height := 1.8 if arena else 1.35
+	if chapter_room.begins_with("ruins") or chapter_room.begins_with("relay") or chapter_room.begins_with("cargo"):
+		follow_height = maxf(follow_height,player.position.y+0.48)
+	camera_target = camera_target.lerp(Vector3(focus_x,follow_height,0),1.0-exp(-5.5*delta))
 	kick = move_toward(kick, 0, delta * 1.8)
 	var offset := Vector3(sin(time*83.0),sin(time*69.0),0) * kick if SliceProfile.settings.shake else Vector3.ZERO
 	camera.position = camera_target + Vector3(0, 1.37, 15.0 if arena else 10.3) + offset
