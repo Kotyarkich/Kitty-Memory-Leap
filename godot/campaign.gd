@@ -8,6 +8,10 @@ const RELICS := ["token","tape","spring"]
 const ACTIONS := {
 	"route_exit": ["пройти дальше","move on"],
 	"route_note": ["осмотреть находку","inspect the item"],
+	"fuse_one": ["вставить первый предохранитель","insert the first fuse"],
+	"fuse_two": ["вставить второй предохранитель","insert the second fuse"],
+	"fuse_three": ["вставить третий предохранитель","insert the third fuse"],
+	"clock_start": ["запустить резерв на 18 секунд","start the 18-second backup"],
 	"token": ["осмотреть жетон маршрута 42","inspect the Route 42 token"],
 	"tape": ["прослушать кассету","play the cassette"],
 	"spring": ["поднять пружинный брелок","pick up the spring keyring"],
@@ -131,15 +135,50 @@ func _expedition_action(id: String) -> void:
 		if not note.is_empty():
 			say("Архивная заметка","Archive note",note[0],note[1])
 		return
+	if id.begins_with("fuse_"):
+		if id not in expedition.fuses:
+			expedition.fuses.append(id)
+			_cargo_light(id)
+		return
+	if id == "clock_start":
+		if expedition.clock_deadline == 0.0:
+			expedition.clock_deadline = expedition.elapsed + 18.0
+			_cargo_light(id)
+		return
 	var room := expedition.next_room()
 	if room.is_empty():
 		return
 	if Expedition.BOSSES.has(run.scene) and not expedition.cleared():
 		say("Архивист","Archivist","Выход заперт, пока работает охрана.","The exit is locked while the guardian is active.")
+	elif run.scene == "cargo_sockets" and expedition.fuses.size() < 3:
+		say("Нико","Niko","Горят не все три индикатора. Проверь предохранители на площадках I, II и III.","All three indicators need to be lit. Check the fuses on landings I, II and III.")
+	elif run.scene == "cargo_deadline" and expedition.clock_deadline == 0.0:
+		say("Нико","Niko","Резервный таймер у входа. Пробеги до выхода, пока он тикает.","The backup timer is at the entrance. Get to the exit while it's running.")
 	elif run.scene.begins_with("cargo"):
 		_cargo_checkpoint(room)
 	else:
-		run._chapter_checkpoint(room)
+		_leave_expanded_room(room)
+
+func _leave_expanded_room(room: String) -> void:
+	match run.scene:
+		"ruins_lobby":
+			var signal_page := _line("Канал 01","Channel 01","На твоей схеме появился новый пролёт. У нас здесь такой же рисунок, только чьей-то рукой на стене.","A new flight showed up on your map. There's one just like it here, drawn on the wall by hand.")
+			signal_page.append(func(): run.world.animate_outbox())
+			_transition([signal_page,
+				_line("Архивист","Archivist","На ступеньках стоит дата. Она старше архива. Может, кто-то поднимался до меня?","There's a date on the steps. It predates the archive. Did someone climb here before me?")],room)
+		"relay_archive":
+			_transition([
+				_line("Мира","Mira","Я узнала голос, который диктует время. Он приходил каждую ночь и просил оставить окно открытым.","I recognized the voice reading the time. It came every night and asked me to leave a window open."),
+				_line("Архивист","Archivist","Когда услышишь его снова, попроси назвать своё имя. Посмотрим, что система решит вырезать.","Next time you hear it, ask for its name. Let's see what the system chooses to cut.")],room)
+		"relay_mirror":
+			var transfer := _line("Мелок","Chalk","Слушай левую катушку. Правая отвечает прежде, чем ты успеваешь закончить вопрос.","Listen to the left reel. The right one answers before you've finished the question.")
+			transfer.append(func():
+				run._play("letter",0.65)
+				run.world.animate_outbox())
+			_transition([transfer,
+				_line("Архивист","Archivist","Так записано моё «да». Где-то есть дорожка, на которой остался весь вопрос.","That's how they recorded my yes. Somewhere, there's a track that still has the whole question.")],room)
+		_:
+			run._chapter_checkpoint(room)
 
 func say(ru: String,en: String, text_ru: String,text_en: String) -> void:
 	var id: String = run.scene
@@ -156,7 +195,7 @@ func act(id: String) -> void:
 		_relic(id)
 		return
 	match id:
-		"route_exit","route_note":
+		"route_exit","route_note","fuse_one","fuse_two","fuse_three","clock_start":
 			_expedition_action(id)
 		"keeper":
 			visited[id] = true
@@ -190,7 +229,7 @@ func act(id: String) -> void:
 			run._play("letter",0.58)
 			_transition([
 				_line("Канал 01","Channel 01","Тук, тук, тук… тук.","Knock, knock, knock… knock."),
-				_line("Архивист","Archivist","Пауза перед последним ударом. Я знал, что она будет.","The pause before the last knock. I knew it would be there.")],"relay_gallery")
+				_line("Архивист","Archivist","Пауза перед последним ударом. Я знал, что она будет.","The pause before the last knock. I knew it would be there.")],"relay_tunnels")
 		"mira_receipt":
 			SliceProfile.progress.receipt = true
 			SliceProfile.save_slot()
@@ -430,6 +469,9 @@ func _epilogue() -> void:
 	pages.append_array([
 		_line("Канал 01","Channel 01","Снаружи нашёл два переключателя. Один подписан «Стоп», второй «Ручное восстановление». Какой тебе нужен?","I found two switches out here. One says Stop. The other says Manual Recovery. Which one do you need?"),
 		_line("Ядро","Core","Ручное восстановление оставит архив включённым. Для выхода нужны две вещи: твой ответ отсюда и щелчок переключателя снаружи.","Manual Recovery keeps the archive alive. The exit needs two things: your answer from here and someone to throw the switch outside."),
+		_line("Канал 01","Channel 01","Здесь два одинаковых кабеля. Один уходит к кушетке. Другой выведен в соседнюю комнату. Я слышу там дыхание.","There are two identical cables. One goes to the cot. The other leads to the next room. I can hear breathing in there."),
+		_line("Архивист","Archivist","Тогда оставь обе линии включёнными. Мы разберёмся, кто там, когда сможем задать вопрос и дождаться ответа.","Leave both lines on, then. We'll find out who's there when we can ask a question and wait for the answer."),
+		_line("Канал 01","Channel 01","Что, если тот, кто дышит, и есть ты?","What if you're the one breathing in there?"),
 		_line("Архивист","Archivist","После четвёртого удара. Как в детстве. Пока слышишь паузу, подожди.","After the fourth knock. Like when we were kids. Wait through the pause."),
 	])
 	var contact := _line("Канал 01","Channel 01","Три удара. Пауза. Четвёртый. Теперь я держу переключатель. Ты чувствуешь руку?","Three knocks. A pause. The fourth. I'm holding the switch. Can you feel your hand?")

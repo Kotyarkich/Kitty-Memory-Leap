@@ -24,6 +24,7 @@ var trap_platforms: Array[Dictionary] = []
 var ruin_debris: Array[MeshInstance3D] = []
 var collapse_started := false
 var collapse_motion: Tween
+var collapse_barrier: StaticBody3D
 var mira_texture: Texture2D
 var nico_texture: Texture2D
 var nico_portrait: Texture2D
@@ -85,6 +86,7 @@ func _replace_room() -> void:
 	trap_platforms.clear()
 	ruin_debris.clear()
 	collapse_started = false
+	collapse_barrier = null
 	chapter_room = ""
 	ferry = null
 	if is_instance_valid(room):
@@ -186,8 +188,12 @@ func build_story_room(id: String, route: String) -> void:
 	_room_light(Vector3(17,4,3.0),accent,4.6,16)
 	if id.begins_with("ruins") or id.begins_with("relay") or id.begins_with("cargo"):
 		_room_light(Vector3(15,7.2,2.5),accent,3.4,16)
-	if id in ["ruins_engine","cargo_customs"]:
-		boss = _billboard(ImageTexture.create_from_image(CourierArt.guardian_sprite(id == "cargo_customs")),Vector3(11.5,2.8,0),0.059)
+	if id in ["ruins_engine","cargo_customs","cargo_warden"]:
+		var design := CourierArt.warden_sprite() if id == "cargo_warden" else CourierArt.guardian_sprite(id == "cargo_customs")
+		boss = _billboard(ImageTexture.create_from_image(design),Vector3(11.5,2.8,0),0.059)
+		if id == "cargo_warden":
+			boss.pixel_size = 0.071
+			boss.modulate = Color("#bdb5ff")
 	if id == "atlas":
 		boss = _billboard(BossTexture,Vector3(15.0,2.2,0),0.034)
 		boss.modulate = Color("#f88da4")
@@ -259,10 +265,11 @@ func _cargo_scenery(id: String, dark: Material, panel: Material, trim: Material)
 
 func _expedition_scenery(id: String, dark: Material, panel: Material, trim: Material) -> void:
 	if id.begins_with("ruins"):
+		var tall := id in ["ruins_lobby","ruins_tower","ruins_spire"]
 		for i in range(9):
 			var x := -5.0+i*3.85
-			_mesh(Vector3(x,3.4,-6.45),Vector3(0.52,13.8,0.74),panel).rotation.z = (i%3-1)*0.065
-			for floor in range(4):
+			_mesh(Vector3(x,5.1 if tall else 3.4,-6.45),Vector3(0.52,17.5 if tall else 13.8,0.74),panel).rotation.z = (i%3-1)*0.065
+			for floor in range(6 if tall else 4):
 				if (floor*3+i)%7 == 2:
 					continue
 				var y := floor*2.45+0.32
@@ -272,7 +279,7 @@ func _expedition_scenery(id: String, dark: Material, panel: Material, trim: Mate
 					_mesh(Vector3(x+1.2,y+1.85,-6.57),Vector3(0.83,0.046,0.04),trim)
 		if id == "ruins_entry":
 			for i in range(12):
-				var at := Vector3(2.35 + (i%4)*0.44,3.2 + (i/4)*0.49,-0.35-(i%3)*0.09)
+				var at := Vector3(-2.60+(i%4)*0.30,3.2+floorf(i/4.0)*0.49,-0.35-(i%3)*0.09)
 				var brick := _mesh(at,Vector3(0.65,0.38,0.45),panel if i%3 else dark)
 				brick.rotation.z = ((i*7)%9-4)*0.07
 				ruin_debris.append(brick)
@@ -307,9 +314,18 @@ func place_ruin_debris() -> void:
 	for i in range(ruin_debris.size()):
 		ruin_debris[i].position = _debris_position(i)
 		ruin_debris[i].rotation.z = 0.36*((i%3)-1)
+	if not is_instance_valid(collapse_barrier):
+		collapse_barrier = StaticBody3D.new()
+		var column := BoxShape3D.new()
+		column.size = Vector3(0.55,1.52,0.9)
+		var collision := CollisionShape3D.new()
+		collision.shape = column
+		collapse_barrier.position = Vector3(-2.52,0.75,0.0)
+		collapse_barrier.add_child(collision)
+		room.add_child(collapse_barrier)
 
 func _debris_position(i: int) -> Vector3:
-	return Vector3(2.42+(i%6)*0.30,0.12+floorf(i/6.0)*0.32,-0.72-(i%3)*0.11)
+	return Vector3(-2.78+(i%3)*0.36,0.12+floorf(i/3.0)*0.37,-0.55-(i%3)*0.12)
 
 func animate_outbox() -> void:
 	var at := player.position + Vector3(0.40,0.62,0.1)
@@ -366,13 +382,13 @@ func _story_object(id: String, at: Vector3, sign_text: String, accent: Color, ch
 	elif id.begins_with("dial_") or id in ["uplink_a","uplink_b"]:
 		texture = _object_texture("control")
 	var center := at
-	const PIXEL := 0.039
+	var pixel := 0.041 if id == "nico" else 0.039
 	if character:
 		var bottom := texture.get_image().get_used_rect().end.y
-		center.y += (bottom - texture.get_height() * 0.5) * PIXEL
+		center.y += (bottom - texture.get_height() * 0.5) * pixel
 	story_objects[id] = center
 	var depth := -0.43 if character else -0.14
-	var art := _billboard(texture,center + Vector3(0,0,depth),PIXEL)
+	var art := _billboard(texture,center + Vector3(0,0,depth),pixel)
 	story_art[id] = art
 	if character:
 		if texture != mira_texture and texture != nico_texture:

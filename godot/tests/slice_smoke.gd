@@ -254,7 +254,7 @@ static func verify_campaign(game: Node, world: Node, profile: Node, errors: Arra
 	for dish in ["dish_1","dish_2","dish_3"]:
 		game._spawn(0,world.story_objects[dish] + Vector3.LEFT*0.3,Vector3.RIGHT*16,0.11,"#a7ffe5")
 		game.campaign.tick(1.0/60.0)
-	for action in ["array_exit","route_exit","service_note","dial_2","dial_1","switch_exit"]:
+	for action in ["array_exit","route_exit","route_exit","service_note","dial_2","dial_1","switch_exit"]:
 		if not _visit(game,world,action,errors):
 			return
 	if game.scene != "cargo_switches" or game.campaign.cargo_stage != 0:
@@ -298,7 +298,27 @@ static func verify_campaign(game: Node, world: Node, profile: Node, errors: Arra
 			return
 	if not _verify_guardian(game,world,profile,"cargo_customs",errors):
 		return
-	for action in ["route_exit","route_exit","uplink_b","uplink_a","uplink_b","uplink"]:
+	for action in ["route_exit","route_exit","route_exit","route_exit"]:
+		if not _visit(game,world,action,errors):
+			return
+	if game.scene != "cargo_sockets":
+		errors.append("The fuse room must lock the exit until all three breakers are active")
+		return
+	for action in ["fuse_one","fuse_two","fuse_three","route_exit","route_exit"]:
+		if not _visit(game,world,action,errors):
+			return
+	if game.scene != "cargo_deadline" or not _visit(game,world,"clock_start",errors):
+		errors.append("The deadline room must require the timer")
+		return
+	var prior: int = profile.progress.deaths
+	game.campaign.expedition.elapsed = game.campaign.expedition.clock_deadline
+	game.campaign.tick(1.0/60.0)
+	if profile.progress.deaths != prior+1 or game.campaign.expedition.clock_deadline > 0.0:
+		errors.append("Timeout must reset the same room and clear its timer")
+	await _verify_active_deadline(game,world,profile,errors)
+	if not _visit(game,world,"route_exit",errors) or not _verify_guardian(game,world,profile,"cargo_warden",errors):
+		return
+	for action in ["route_exit","uplink_b","uplink_a","uplink_b","uplink"]:
 		if not _visit(game,world,action,errors):
 			return
 	if not profile.progress.nico_delivered or game.scene != "buffer":
@@ -319,7 +339,8 @@ static func verify_campaign(game: Node, world: Node, profile: Node, errors: Arra
 		errors.append("The passage must remain buried after skipping the scene")
 	await _verify_expansion_jumps(game,world,errors)
 	game._open_chapter("ruins_entry")
-	for area in ["ruins_entry","ruins_stair","ruins_water","ruins_chute","ruins_beams","ruins_wires","ruins_clock","ruins_roof"]:
+	for area in ["ruins_entry","ruins_stair","ruins_water","ruins_chute","ruins_beams","ruins_wires","ruins_clock","ruins_roof",
+		"ruins_lobby","ruins_bridge","ruins_tower","ruins_spire"]:
 		if game.scene != area or not _visit(game,world,"route_exit",errors):
 			errors.append("The ruin ascent skipped %s" % area)
 			return
@@ -334,8 +355,8 @@ static func verify_campaign(game: Node, world: Node, profile: Node, errors: Arra
 	game._finish_story()
 	if not profile.progress.atlas_won:
 		errors.append("A landed shot must finish the Watcher encounter")
-	for action in ["atlas_record","quiet_signal","route_note","route_exit","route_exit","route_exit","route_exit",
-		"mira_receipt","chalk_bridge","reserve","full_record","route_exit"]:
+	for action in ["atlas_record","quiet_signal","route_note","route_exit","route_exit","route_exit","route_exit","route_exit","route_exit","route_exit",
+		"mira_receipt","chalk_bridge","reserve","full_record","route_exit","route_exit"]:
 		if not _visit(game,world,action,errors):
 			return
 	game.campaign.time = game.campaign.next_pulse
@@ -392,6 +413,26 @@ static func _verify_guardian(game: Node, world: Node, profile: Node, id: String,
 		return false
 	return true
 
+static func _verify_active_deadline(game: Node, world: Node, profile: Node, errors: Array[String]) -> void:
+	var tree: SceneTree = world.get_tree()
+	var furthest := 0.0
+	for wait_frames in range(0,150,5):
+		game._retry_room()
+		world.player.reset_at(Vector3(1.9,0.34,0))
+		game._unhandled_input(press("interact"))
+		var before: int = profile.progress.deaths
+		await frames(tree,8+wait_frames)
+		for destination in [Vector2(4.65,0.63),Vector2(8.65,1.73),Vector2(12.65,2.83),Vector2(16.65,3.96),Vector2(20.5,5.0)]:
+			await jump_to(tree,world.player,destination.x,true)
+			if profile.progress.deaths != before or absf(world.player.position.y-destination.y-0.68) > 0.13:
+				break
+			furthest = maxf(furthest,world.player.position.x)
+		if profile.progress.deaths == before and world.player.position.x > 19.9 and world.player.position.y > 5.5:
+			if game.campaign.expedition.clock_deadline > game.campaign.expedition.elapsed:
+				return
+	errors.append("Could not clear the countdown room with traps active, reached %.1f" % furthest)
+	_visit(game,world,"clock_start",errors)
+
 static func _verify_expansion_jumps(game: Node, world: Node, errors: Array[String]) -> void:
 	var tree: SceneTree = world.get_tree()
 	game.set_physics_process(false)
@@ -436,7 +477,7 @@ static func _visit(game: Node, world: Node, action: String, errors: Array[String
 	game._finish_story()
 	return true
 
-static func jump_to(tree: SceneTree, cat: CharacterBody3D, x: float) -> void:
+static func jump_to(tree: SceneTree, cat: CharacterBody3D, x: float, quick_landing: bool = false) -> void:
 	var direction := signf(x-cat.position.x)
 	var action := "move_right" if direction > 0 else "move_left"
 	Input.action_press(action)
@@ -452,7 +493,10 @@ static func jump_to(tree: SceneTree, cat: CharacterBody3D, x: float) -> void:
 	Input.action_release(action)
 	await frames(tree, 9)
 	Input.action_release("jump")
-	await frames(tree, 48)
+	for i in range(48):
+		await tree.physics_frame
+		if quick_landing and cat.is_on_floor():
+			break
 
 static func press(action: String) -> InputEventAction:
 	var event := InputEventAction.new()

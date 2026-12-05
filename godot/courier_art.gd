@@ -70,3 +70,26 @@ static func guardian_sprite(drone: bool) -> Image:
 		image.fill_rect(Rect2i(17,13,4,4),light)
 		image.fill_rect(Rect2i(18,4,2,5),metal)
 	return image
+
+static func warden_sprite() -> Image:
+	var image := Image.create(42,30,false,Image.FORMAT_RGBA8)
+	var outline := Color("#1a132a")
+	var violet := Color("#6d568e")
+	var silver := Color("#b5a4cb")
+	var glow := Color("#fb83df")
+	for row in range(2,26):
+		var width := 16 - absi(14-row)
+		image.fill_rect(Rect2i(21-width,row,width*2,1),outline)
+		if width > 2:
+			image.fill_rect(Rect2i(23-width,row,width*2-4,1),violet if row%4 else silver)
+	for side in [-1,1]:
+		for row in range(7):
+			var x := 21+side*(17-row)
+			image.fill_rect(Rect2i(x-2,2+row,4,7),outline)
+			image.fill_rect(Rect2i(x-1,3+row,2,5),silver)
+		image.fill_rect(Rect2i(21+side*12-1,15,2,5),glow)
+	image.fill_rect(Rect2i(15,10,12,10),outline)
+	image.fill_rect(Rect2i(17,12,8,6),glow)
+	image.fill_rect(Rect2i(20,12,2,6),Color("#fdf1dd"))
+	image.fill_rect(Rect2i(19,25,4,4),silver)
+	return image
