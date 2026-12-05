@@ -10,6 +10,10 @@ const ACHIEVEMENTS := {
 	"won": ["Резонатор услышан","Resonator Heard"],
 	"mail_delivered": ["Доставлено лично","Hand Delivered"],
 	"memory": ["Остаться в памяти","Remembered"],
+	"nico_delivered": ["Доставлено на 42","Delivered to 42"],
+	"relics_complete": ["То, что осталось","What Remains"],
+	"atlas_won": ["Смена маршрута","A Different Route"],
+	"campaign_completed": ["Завтра, 07:41","Tomorrow at 07:41"],
 }
 const SLOT_DIR := "user://saves"
 const DEFAULTS := {"lang": "ru", "glow": true, "dof": true, "ssao": true, "volume": 75,
@@ -21,10 +25,12 @@ const DEFAULTS := {"lang": "ru", "glow": true, "dof": true, "ssao": true, "volum
 	"interact": KEY_E, "restart": KEY_R}
 const CONTROLS := ["move_left","move_right","jump","shoot","interact","restart"]
 const ALTERNATES := {"move_left":KEY_LEFT,"move_right":KEY_RIGHT,"jump":KEY_SPACE}
-const EMPTY_SLOT := {"version": 1, "checkpoint": "tutorial", "intro_seen": false, "letter": false, "won": false, "deaths": 0, "mail_route": "", "mail_delivered": false, "memory": ""}
+const EMPTY_SLOT := {"version": 1, "checkpoint": "tutorial", "intro_seen": false, "letter": false, "won": false, "deaths": 0,
+	"mail_route": "", "mail_delivered": false, "memory": "", "relics": [], "relics_complete": false,
+	"cargo_return": "buffer", "nico_delivered": false, "city_route": "", "atlas_won": false, "reserve": false, "ending": ""}
 
 var settings := DEFAULTS.duplicate()
-var progress := EMPTY_SLOT.duplicate()
+var progress := EMPTY_SLOT.duplicate(true)
 var slot := 1
 var achievements: Dictionary = {}
 var interface_audio: AudioStreamPlayer
@@ -151,7 +157,7 @@ func binding_name(action: String) -> String:
 
 func load_slot(index: int) -> void:
 	slot = clampi(index, 1, 3)
-	progress = EMPTY_SLOT.duplicate()
+	progress = EMPTY_SLOT.duplicate(true)
 	var data := slot_data(slot)
 	if data.get("version") == 1:
 		progress.merge(data, true)

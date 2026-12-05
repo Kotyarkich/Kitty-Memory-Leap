@@ -4,6 +4,7 @@ signal exited
 signal presence_changed(context: String, deaths: int)
 
 const World := preload("res://archive_level.gd")
+const Campaign := preload("res://campaign.gd")
 const MAX_HP := 24
 const IVORY := Color("#f3e5ce")
 const MINT := Color("#8ddacb")
@@ -49,9 +50,12 @@ var tutorial_wave := false
 var paused_from := ""
 var met_mira := false
 var met_chalk := false
+var campaign: Campaign
+var footstep := 0.0
 
 func present(profile: Node) -> void:
 	locale = profile
+	campaign = Campaign.new(self)
 	world = World.new()
 	add_child(world)
 	world.environment.glow_enabled = profile.settings.glow
@@ -62,16 +66,14 @@ func present(profile: Node) -> void:
 	SliceProfile.achievement_unlocked.connect(_show_award)
 	TomorrowUpdates.changed.connect(_update_notice)
 	_update_notice()
-	for key in ["jump", "shoot", "hit", "wave", "voice", "letter"]:
+	for key in ["jump", "shoot", "hit", "wave", "voice", "letter", "heart", "step"]:
 		effects[key] = _sound(key)
 	ambience = AudioStreamPlayer.new()
 	ambience.bus = &"Music"
 	add_child(ambience)
 	checkpoint = profile.progress.checkpoint
-	if checkpoint in ["post","post_delivery","buffer"]:
+	if checkpoint in ["post","post_delivery","buffer"] or Campaign.Maps.ROOMS.has(checkpoint):
 		_open_chapter(checkpoint)
-		if checkpoint == "buffer" and not str(profile.progress.memory).is_empty():
-			_show_buffer_end()
 	elif checkpoint == "arena":
 		_open_room(true)
 		_boss_intro()
@@ -97,6 +99,7 @@ func _open_room(arena: bool, tutorial: bool = false, keep_training: bool = false
 	wave = 0
 	hp = MAX_HP
 	encounter_time = 0.0
+	meter.max_value = MAX_HP
 	meter.value = MAX_HP
 	meter.hide()
 	if tutorial:
@@ -220,14 +223,17 @@ func _ending() -> void:
 
 func _open_chapter(id: String) -> void:
 	_clear_projectiles()
-	world.build_story_room(id,str(locale.progress.mail_route))
+	var route := str(locale.progress.city_route) if id == "city_rescue" else str(locale.progress.mail_route)
+	world.build_story_room(id,route)
 	world.camera.fov = 35
 	_resume(id)
+	campaign.enter(id)
 	if DisplayServer.get_name() != "headless":
 		ambience.stop()
-		ambience.stream = _score(false)
+		ambience.stream = _score(id in ["atlas","assembly","core"])
 		ambience.pitch_scale = 0.83 if id == "buffer" else 0.95
-		ambience.play()
+		if id != "quiet":
+			ambience.play()
 
 func _chapter_checkpoint(id: String) -> void:
 	checkpoint = id
@@ -247,6 +253,10 @@ func _chapter_interaction() -> String:
 	return closest
 
 func _chapter_hint() -> void:
+	if Campaign.Maps.ROOMS.has(scene):
+		hud.text = campaign.title(scene).to_upper()
+		hint.text = campaign.hint(_chapter_interaction())
+		return
 	hud.text = _tr("ГЛАВА 3 · БУФЕР ОЖИДАНИЯ","CHAPTER 3 · WAITING BUFFER") if scene == "buffer" else _tr("ГЛАВА 2 · ПОЧТА БЕЗ АДРЕСОВ","CHAPTER 2 · DEAD LETTER OFFICE")
 	var action: String = locale.binding_name("interact")
 	var options := {
@@ -257,7 +267,9 @@ func _chapter_hint() -> void:
 		"buffer_exit": [_tr("войти в Буфер","enter the Buffer")],
 		"chalk": [_tr("поговорить с Мелком","talk to Chalk")],
 		"friend": [_tr("проверить знакомую мелодию","try the familiar tune")],
-		"signal": [_tr("оставить новый сигнал","leave a new signal")]}
+		"signal": [_tr("оставить новый сигнал","leave a new signal")],
+		"token": [_tr("осмотреть жетон маршрута 42","inspect the Route 42 token")],
+		"city_exit": [_tr("выйти в город","enter the city")]}
 	var nearby := _chapter_interaction()
 	if options.has(nearby):
 		hint.text = "%s · %s" % [action,options[nearby][0]]
@@ -267,7 +279,8 @@ func _chapter_hint() -> void:
 		hint.text = _tr("Поймай платформу на обратном ходу.","Catch the platform on its way back.")
 
 func _chapter_action() -> void:
-	match _chapter_interaction():
+	var action := _chapter_interaction()
+	match action:
 		"mira":
 			met_mira = true
 			_story([
@@ -304,10 +317,17 @@ func _chapter_action() -> void:
 				[_tr("Мелок","Chalk"),_tr("За мостом можешь сыграть ему старую мелодию. Или передать новую, пока у нас есть время.","Across the bridge, you can play him the old tune. Or send a new one while we still have time.")]
 			],func(): _resume("buffer"))
 		"friend","signal":
-			if met_chalk:
-				_save_memory(_chapter_interaction() == "friend")
+			if met_chalk or not str(locale.progress.memory).is_empty():
+				_save_memory(action == "friend")
 			else:
 				_story([[_tr("Архивист","Archivist"),_tr("Тот котёнок у моста мог бы объяснить, что случилось.","The kitten by the bridge might know what happened.")]],func(): _resume("buffer"))
+		"city_exit":
+			if str(locale.progress.memory).is_empty():
+				campaign.say("Архивист","Archivist","Сначала помогу Мелку оставить сигнал.","I'll help Chalk leave a signal first.")
+			else:
+				_chapter_checkpoint("city")
+		_:
+			campaign.act(action)
 
 func _save_memory(remember: bool) -> void:
 	if not str(locale.progress.memory).is_empty():
@@ -323,9 +343,8 @@ func _show_buffer_end() -> void:
 	_story([
 		[_tr("Эхо","Echo"),echo],
 		[_tr("Архивист","Archivist"),receipt],
-		[_tr("Канал 01","Channel 01"),_tr("…если ты там, не открывай дверь, пока снова не услышишь меня.","…if you're there, wait until you hear me again before opening the door.")],
-		[_tr("Город после закрытия","The City After Closing"),_tr("Канал остаётся открытым. Здесь заканчивается доступная часть истории.","The channel stays open. The playable story ends here for now.")]
-	],func(): exited.emit())
+		[_tr("Канал 01","Channel 01"),_tr("…если ты там, не открывай дверь, пока снова не услышишь меня.","…if you're there, wait until you hear me again before opening the door.")]
+	],func(): _resume("buffer"))
 
 func _death() -> void:
 	var arena := world.arena
@@ -364,6 +383,8 @@ func _next_page() -> void:
 		_finish_story()
 		return
 	var page: Array = pages.pop_front()
+	if page.size() > 2:
+		page[2].call()
 	speaker.text = page[0]
 	line.text = page[1]
 	portrait.texture = null
@@ -421,7 +442,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.is_action_pressed("interact"):
 			exited.emit()
 		return
-	if scene not in PLAYABLE:
+	if scene not in PLAYABLE and not Campaign.Maps.ROOMS.has(scene):
 		return
 	if event.is_action_pressed("pause"):
 		SliceProfile.play_interface("back")
@@ -537,7 +558,8 @@ func _physics_process(delta: float) -> void:
 		return
 	cursor_time = maxf(cursor_time-delta,0.0)
 	if DisplayServer.get_name() != "headless":
-		var mouse_mode := Input.MOUSE_MODE_HIDDEN if scene in PLAYABLE and cursor_time == 0.0 else Input.MOUSE_MODE_VISIBLE
+		var playing := scene in PLAYABLE or Campaign.Maps.ROOMS.has(scene)
+		var mouse_mode := Input.MOUSE_MODE_HIDDEN if playing and cursor_time == 0.0 else Input.MOUSE_MODE_VISIBLE
 		if Input.mouse_mode != mouse_mode:
 			Input.mouse_mode = mouse_mode
 	if award_time > 0.0:
@@ -555,7 +577,7 @@ func _physics_process(delta: float) -> void:
 		if int(reveal)/5 > previous/5:
 			_play("voice", 0.96 + sin(reveal) * 0.08)
 		return
-	if scene not in PLAYABLE:
+	if scene not in PLAYABLE and not Campaign.Maps.ROOMS.has(scene):
 		return
 	var at := world.player.position
 	if at.y < -2.75:
@@ -571,6 +593,10 @@ func _physics_process(delta: float) -> void:
 	var jump_action := Input.is_action_just_pressed("jump")
 	if jump_action and (world.player.is_on_floor() or world.player.air_jumps > 0):
 		_play("jump")
+	footstep -= delta
+	if footstep <= 0.0 and world.player.is_on_floor() and absf(world.player.velocity.x) > 1.0:
+		_play("step",1.03)
+		footstep = 0.28
 	if scene == "boss":
 		hint.text = _tr("Уклоняйся от сигнала. Наведи курсор и удерживай %s.", "Dodge the signal. Aim and hold %s.") % locale.binding_name("shoot")
 		_boss_tick(delta)
@@ -578,6 +604,7 @@ func _physics_process(delta: float) -> void:
 		_training_tick(delta)
 	elif not world.chapter_room.is_empty():
 		_chapter_hint()
+		campaign.tick(delta)
 
 func _aim(screen: Vector2) -> Vector3:
 	var ray := world.camera.project_ray_normal(screen)
@@ -809,7 +836,8 @@ func _interface() -> void:
 
 func _sound(key: String) -> AudioStreamPlayer:
 	var tones := {"jump": [370,740,0.11],"shoot": [820,210,0.07],"hit": [150,51,0.16],
-		"wave": [290,95,0.26],"voice": [420,330,0.055],"letter": [530,1040,0.24]}
+		"wave": [290,95,0.26],"voice": [420,330,0.055],"letter": [530,1040,0.24],"heart": [92,42,0.17],
+		"step": [125,75,0.045]}
 	var tone: Array = tones[key]
 	var count := int(22050 * float(tone[2]))
 	var bytes := PackedByteArray()

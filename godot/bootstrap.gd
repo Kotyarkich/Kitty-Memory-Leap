@@ -51,6 +51,14 @@ func _ready() -> void:
 			_start_run()
 			await preload("res://tests/slice_smoke.gd").run(self, run)
 			return
+		if arg.begins_with("--capture-campaign="):
+			var parts := arg.trim_prefix("--capture-campaign=").split("|",false,1)
+			if parts.size() == 2 and Run.Campaign.Maps.ROOMS.has(parts[0]):
+				SliceProfile.progress = SliceProfile.EMPTY_SLOT.duplicate(true)
+				SliceProfile.progress.checkpoint = parts[0]
+				_start_run()
+				_capture(parts[1])
+				return
 		if arg.begins_with("--capture-settings=") or arg.begins_with("--capture-saves="):
 			stage.fixed_camera = true
 			settings_page = "saves" if arg.begins_with("--capture-saves=") else "graphics"
@@ -348,6 +356,9 @@ func _save_options_page() -> void:
 		"tutorial": _tr("Пролог","Prologue"),"desktop": _tr("Рабочий стол","Desktop"),
 		"arena": _tr("Резонатор","Resonator"),"post": _tr("Почта без адресов","Dead Letter Office"),
 		"post_delivery": _tr("Доставка письма","Letter delivery"),"buffer": _tr("Буфер ожидания","Waiting Buffer")}
+	for id in Run.Campaign.Maps.ROOMS:
+		var room: Array = Run.Campaign.Maps.ROOMS[id]
+		chapters[id] = _tr(room[0],room[1])
 	for slot in range(1,4):
 		var data := SliceProfile.slot_data(slot)
 		var checkpoint := str(data.get("checkpoint","tutorial"))

@@ -2,6 +2,7 @@ extends "res://menu_world.gd"
 
 const Cat := preload("res://archive_cat.gd")
 const BossTexture := preload("res://assets/resonator.png")
+const CampaignMaps := preload("res://campaign_maps.gd")
 
 var player: Cat
 var room: Node3D
@@ -17,6 +18,7 @@ var arena := false
 var tutorial := false
 var chapter_room := ""
 var story_objects: Dictionary = {}
+var story_art: Dictionary = {}
 var mira_texture: Texture2D
 var ferry: AnimatableBody3D
 var ferry_origin := Vector3.ZERO
@@ -66,6 +68,7 @@ func build_room(is_arena: bool, is_tutorial: bool = false) -> void:
 
 func _replace_room() -> void:
 	story_objects.clear()
+	story_art.clear()
 	chapter_room = ""
 	ferry = null
 	if is_instance_valid(room):
@@ -108,11 +111,13 @@ func build_story_room(id: String, route: String) -> void:
 	chapter_room = id
 	optics.dof_blur_far_distance = 12.8
 	var buffer_room := id == "buffer"
-	var accent := Color("#8df6e0") if buffer_room else Color("#efbd81")
-	var panel := _surface(Color("#254654") if buffer_room else Color("#4b393e"))
+	var info: Array = CampaignMaps.ROOMS.get(id,[])
+	var accent := Color(info[3]) if not info.is_empty() else (Color("#8df6e0") if buffer_room else Color("#efbd81"))
+	var panel_color := Color(info[2]) if not info.is_empty() else (Color("#254654") if buffer_room else Color("#4b393e"))
+	var panel := _surface(panel_color)
 	var trim := _surface(accent,0.9)
-	var dark := _surface(Color("#132a37") if buffer_room else Color("#332630"))
-	environment.background_color = Color("#091923") if buffer_room else Color("#17101a")
+	var dark := _surface(panel_color.darkened(0.42))
+	environment.background_color = panel_color.darkened(0.74)
 	_wall(-3.1)
 	_wall(22.8)
 	var pieces: Array
@@ -131,15 +136,43 @@ func build_story_room(id: String, route: String) -> void:
 			_ferry(Vector3(9.2,0.25,0),1.6,panel,trim)
 			_story_object("recipient",Vector3(13.5,1.40 if route == "written" else 0.66,0),"MAIL",accent,route == "written")
 			_story_object("buffer_exit",Vector3(20,1.10,0),"03",accent)
-		_:
+		"buffer":
 			pieces = [[0,-0.35,5.8,"WAIT"],[5.1,0.34,2.7,"FRAGMENT"],[13.8,0.50,3.3,"ECHO"],[18.9,0.02,5.5,"BRIDGE"]]
 			_ferry(Vector3(9.3,0.67,0),2.0,panel,trim)
 			_story_object("chalk",Vector3(1.7,0,0),SliceProfile.local("Мелок","Chalk"),accent,true)
 			_story_object("friend",Vector3(14,0.85,0),"?",accent,true)
 			_story_object("signal",Vector3(20,1.03,0),"01",accent)
+			_story_object("token",Vector3(4.46,0.83,0),"42",accent)
+			_story_object("city_exit",Vector3(21.2,1.04,0),"04",accent)
+		_:
+			pieces = info[4].duplicate(true)
+			if id == "city_rescue" and route == "canal":
+				pieces[1][1] = -0.32
+				pieces[2][1] = 0.10
+			for item: Array in info[5]:
+				var at := Vector3(item[1],item[2],0)
+				if id == "city_rescue" and route == "canal" and item[0] == "rescue":
+					at.y -= 0.55
+				_story_object(item[0],at,item[3],accent,item.size() == 5 and item[4])
+			if info.size() > 6:
+				var rail: Array = info[6]
+				_ferry(Vector3(rail[0],rail[1],0),rail[2],panel,trim)
 	for part in pieces:
 		_platform({"x":part[0],"y":part[1],"width":part[2],"name":part[3]},panel,trim)
 	_mesh(Vector3(10,4,-10),Vector3(46,15,0.8),dark)
+	if id in ["city","city_rescue","cargo","core","quiet"]:
+		_campaign_scenery(id,dark,panel,trim)
+	else:
+		_draw_archive_shelves(dark,panel,trim)
+	_room_light(Vector3(4,3,3.3),accent,3.5,16)
+	_room_light(Vector3(17,4,3.0),accent,4.6,16)
+	if id == "atlas":
+		boss = _billboard(BossTexture,Vector3(15.0,2.2,0),0.034)
+		boss.modulate = Color("#f88da4")
+	player.reset_at(Vector3(-1.9,0.42,0))
+	camera_target = Vector3(0.8,1.35,0)
+
+func _draw_archive_shelves(dark: Material, panel: Material, trim: Material) -> void:
 	for column in range(14):
 		var x := float(column)*1.85-3.5
 		var height := 2.6+float(column%4)*0.45
@@ -151,15 +184,66 @@ func build_story_room(id: String, route: String) -> void:
 		var x := float(i)*4.3-2
 		_mesh(Vector3(x,4.9,-2.0),Vector3(1.3,0.08,0.2),trim)
 		_mesh(Vector3(x,6.1,-2.0),Vector3(0.07,2.3,0.07),dark)
-	_room_light(Vector3(4,3,3.3),accent,3.5,16)
-	_room_light(Vector3(17,4,3.0),accent,4.6,16)
-	player.reset_at(Vector3(-1.9,0.42,0))
-	camera_target = Vector3(0.8,1.35,0)
+
+func _campaign_scenery(id: String, dark: Material, panel: Material, trim: Material) -> void:
+	match id:
+		"city","city_rescue":
+			for block in range(12):
+				var x := -7.0 + block*3.05
+				var height := 3.4 + float((block*7)%9)*0.37
+				_mesh(Vector3(x,height*0.35,-7.1),Vector3(2.75,height,1.2),panel)
+				_mesh(Vector3(x,height*0.86,-7.1),Vector3(2.98,0.16,1.4),dark)
+				for floor in range(3):
+					for side in [-1,1]:
+						if (block + floor + side)%4 != 1:
+							_mesh(Vector3(x + side*0.58,0.45 + floor*1.20,-6.47),Vector3(0.34,0.50,0.055),trim)
+			for x in [2.5,9.2,15.0,21.5]:
+				_mesh(Vector3(x,1.80,-2.1),Vector3(0.075,3.6,0.075),dark)
+				_mesh(Vector3(x+0.23,3.54,-2.1),Vector3(0.55,0.11,0.24),trim)
+		"cargo":
+			for x in [0.0,9.0,18.0]:
+				_ring(Vector3(x,2.3,-5.4),2.75,0.12,panel)
+				_ring(Vector3(x,2.3,-5.24),2.63,0.032,trim)
+				_mesh(Vector3(x,2.3,-5.52),Vector3(0.14,5.0,0.7),dark)
+				_mesh(Vector3(x,2.3,-5.51),Vector3(5.0,0.15,0.7),dark)
+			for x in [3.5,11.5,17.0]:
+				_mesh(Vector3(x,0.05,-2.0),Vector3(1.45,0.96,0.91),panel)
+				_mesh(Vector3(x-0.31,0.43,-1.53),Vector3(0.45,0.10,0.03),trim)
+		"core":
+			for x in [0.0,9.5,19.0]:
+				_ring(Vector3(x,2.8,-6.0),3.35,0.18,panel)
+				_ring(Vector3(x,2.8,-5.82),2.70,0.037,trim)
+				for i in range(12):
+					var phase := i*TAU/12.0
+					var at := Vector3(x + cos(phase)*2.98,2.8 + sin(phase)*2.98,-5.57)
+					_mesh(at,Vector3(0.14,0.21,0.10),trim).rotation.z = phase
+		"quiet":
+			for index in range(10):
+				var x := -4.0+index*3.5
+				_mesh(Vector3(x,1.9,-5.8),Vector3(0.32,7.1,0.50),dark).rotation.z = 0.11
+				_mesh(Vector3(x+1.0,1.9,-5.79),Vector3(0.024,2.0,0.028),panel)
+
+func _ring(at: Vector3, radius: float, width: float, material: Material) -> void:
+	if not render_meshes:
+		return
+	var ring := TorusMesh.new()
+	ring.inner_radius = radius-width
+	ring.outer_radius = radius+width
+	ring.rings = 32
+	ring.ring_segments = 8
+	var node := MeshInstance3D.new()
+	node.mesh = ring
+	node.material_override = material
+	node.position = at
+	node.rotation.x = PI/2.0
+	room.add_child(node)
 
 func _story_object(id: String, at: Vector3, sign_text: String, accent: Color, character: bool = false) -> void:
 	var texture := cat.texture if character else _letter_texture()
-	if id == "mira" or (id == "recipient" and character):
+	if id in ["mira","mira_receipt","farewell_mira"] or (id == "recipient" and character):
 		texture = mira_texture
+	elif id in ["token","tape","spring","payload"]:
+		texture = _object_texture(id)
 	var center := at
 	const PIXEL := 0.039
 	if character:
@@ -167,9 +251,10 @@ func _story_object(id: String, at: Vector3, sign_text: String, accent: Color, ch
 		center.y += (bottom - texture.get_height() * 0.5) * PIXEL
 	story_objects[id] = center
 	var art := _billboard(texture,center if character else center + Vector3(0,0,-0.14),PIXEL)
+	story_art[id] = art
 	if character:
 		if texture != mira_texture:
-			art.modulate = accent.lerp(Color.WHITE,0.30)
+			art.modulate = Color("#bcb2d4") if id == "nico" else accent.lerp(Color.WHITE,0.30)
 		art.flip_h = true
 		var body := StaticBody3D.new()
 		body.position = at + Vector3(0,0.29,0)
@@ -183,6 +268,32 @@ func _story_object(id: String, at: Vector3, sign_text: String, accent: Color, ch
 	nameplate.alpha_cut = Label3D.ALPHA_CUT_DISCARD
 	nameplate.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	nameplate.outline_size = 6
+
+func _object_texture(id: String) -> ImageTexture:
+	var image := Image.create(18,13,false,Image.FORMAT_RGBA8)
+	var ink := Color("#1c2230")
+	match id:
+		"token":
+			image.fill_rect(Rect2i(3,3,12,7),ink)
+			image.fill_rect(Rect2i(4,2,10,9),Color("#dcb166"))
+			image.fill_rect(Rect2i(6,4,6,5),ink)
+			image.fill_rect(Rect2i(8,5,2,3),Color("#ffe2ad"))
+		"tape":
+			image.fill_rect(Rect2i(1,2,16,9),ink)
+			image.fill_rect(Rect2i(2,3,14,5),Color("#8ca4b6"))
+			for x in [4,12]:
+				image.fill_rect(Rect2i(x,4,2,3),Color("#eee6c9"))
+		"spring":
+			for y in range(3,10):
+				image.fill_rect(Rect2i(4 + (y%2)*3,y,7,1),Color("#bec5d5"))
+			image.fill_rect(Rect2i(2,2,13,1),Color("#cf9474"))
+			image.fill_rect(Rect2i(2,10,13,1),Color("#cf9474"))
+		"payload":
+			image.fill_rect(Rect2i(1,2,16,10),ink)
+			image.fill_rect(Rect2i(2,3,14,8),Color("#6c8b8b"))
+			image.fill_rect(Rect2i(5,4,8,6),Color("#9eebcd"))
+			image.fill_rect(Rect2i(7,5,4,4),Color("#e5fff0"))
+	return ImageTexture.create_from_image(image)
 
 func _ferry(at: Vector3, travel: float, panel: Material, trim: Material) -> void:
 	ferry_origin = at
@@ -201,6 +312,34 @@ func _ferry(at: Vector3, travel: float, panel: Material, trim: Material) -> void
 func _physics_process(_delta: float) -> void:
 	if is_instance_valid(ferry) and player.enabled:
 		ferry.position = ferry_origin + Vector3(sin(time*1.1)*ferry_travel,sin(time*0.55)*0.19,0)
+
+func build_final_shot() -> void:
+	_replace_room()
+	chapter_room = "epilogue"
+	environment.background_color = Color("#111116")
+	cat.hide()
+	var concrete := _surface(Color("#2d2932"))
+	var iron := _surface(Color("#555664"))
+	var linen := _surface(Color("#657780"))
+	var skin := _surface(Color("#bf8b75"))
+	_mesh(Vector3(0,-0.18,0),Vector3(12,0.30,7),concrete)
+	_mesh(Vector3(0,2.65,-2.6),Vector3(12,5.6,0.25),concrete)
+	_mesh(Vector3(-3.5,1.55,-2.38),Vector3(1.3,3.1,0.11),iron)
+	var seam := _surface(Color("#ffb97b"),1.15)
+	_mesh(Vector3(-2.84,1.51,-2.28),Vector3(0.033,2.92,0.05),seam)
+	for x in [-1.9,2.25]:
+		_mesh(Vector3(x,0.40,0),Vector3(0.10,0.9,1.52),iron)
+	_mesh(Vector3(0.12,0.88,0),Vector3(4.7,0.25,1.62),linen)
+	_mesh(Vector3(-0.45,1.05,-0.2),Vector3(2.92,0.18,1.33),linen)
+	_mesh(Vector3(0.40,1.17,0.47),Vector3(0.92,0.13,0.25),skin)
+	_mesh(Vector3(0.96,1.15,0.49),Vector3(0.27,0.11,0.28),skin)
+	var finger := _mesh(Vector3(1.17,1.14,0.49),Vector3(0.20,0.058,0.077),skin)
+	_room_light(Vector3(-2,2.7,2),Color("#ffc890"),3.8,7)
+	camera.position = Vector3(0.8,2.25,5.4)
+	camera.look_at(Vector3(0.0,1.22,0))
+	camera.fov = 36
+	var motion := create_tween().set_trans(Tween.TRANS_SINE)
+	motion.tween_property(finger,"rotation:z",-0.38,0.40).set_delay(1.3)
 
 func _build_tutorial(panel: Material, trim: Material) -> void:
 	_wall(-3.05)
@@ -369,7 +508,7 @@ func _letter_texture() -> ImageTexture:
 	return ImageTexture.create_from_image(image)
 
 func _process(delta: float) -> void:
-	if room == null:
+	if room == null or chapter_room == "epilogue":
 		return
 	time += delta
 	var focus_x := 0.0 if arena else clampf(player.position.x + 1.5, 0.7, 19.3 if tutorial or not chapter_room.is_empty() else 16.0)

@@ -146,6 +146,7 @@ static func run(root: Node, game: Node) -> void:
 	profile.load_slot(3)
 	if profile.progress.checkpoint != "buffer" or not profile.progress.mail_delivered or profile.progress.memory != "new":
 		errors.append("Buffer and mail choices did not survive loading")
+	await verify_campaign(game,world,profile,errors)
 	if profile._read(profile.ACHIEVEMENTS_PATH).size() != profile.ACHIEVEMENTS.size():
 		errors.append("Earned achievements must persist outside the save slot")
 	profile.load_slot(2)
@@ -186,6 +187,63 @@ static func run(root: Node, game: Node) -> void:
 static func frames(tree: SceneTree, count: int) -> void:
 	for i in range(count):
 		await tree.physics_frame
+
+static func verify_campaign(game: Node, world: Node, profile: Node, errors: Array[String]) -> void:
+	game._finish_story()
+	for action in ["token","nico","antenna","payload","uplink"]:
+		if not _visit(game,world,action,errors):
+			return
+	if not profile.progress.nico_delivered or game.scene != "buffer":
+		errors.append("Niko's delivery must return to the Buffer and persist")
+	for action in ["city_exit","tape","keeper","roofs","rescue","atlas_exit","spring"]:
+		if not _visit(game,world,action,errors):
+			return
+	game.campaign.health = 1
+	game._spawn(0,world.boss.position + Vector3.LEFT * 0.3,Vector3.RIGHT * 16,0.11,"#a7ffe5")
+	game.campaign.tick(1.0/60.0)
+	game._finish_story()
+	if not profile.progress.atlas_won:
+		errors.append("A landed shot must finish the Watcher encounter")
+	for action in ["atlas_record","quiet_signal","mira_receipt","chalk_bridge","reserve","full_record"]:
+		if not _visit(game,world,action,errors):
+			return
+	game.campaign.time = game.campaign.next_pulse
+	world.player.reset_at(Vector3(3.5,0.9,0))
+	game.campaign.tick(1.0/60.0)
+	if world.player.position.x > 0:
+		errors.append("The Core's rewind must restore the player's earlier position")
+	for action in ["node_a","node_b","node_c"]:
+		if not _visit(game,world,action,errors):
+			return
+	profile.progress.reserve = false
+	_visit(game,world,"split",errors)
+	if not str(profile.progress.ending).is_empty():
+		errors.append("The split ending must check the reserve and independent records")
+	profile.progress.reserve = true
+	for ending in ["evidence","evacuate","split"]:
+		profile.progress.ending = ""
+		_visit(game,world,ending,errors)
+		if profile.progress.ending != ending:
+			errors.append("Could not choose ending %s" % ending)
+	_visit(game,world,"farewell_chalk",errors)
+	world.player.reset_at(world.story_objects["send_letter"])
+	game._unhandled_input(press("interact"))
+	game._next_page()
+	game._next_page()
+	if world.chapter_room != "epilogue":
+		errors.append("The final cutscene did not reach the basement shot")
+	profile.load_slot(3)
+	if not profile.progress.relics_complete or profile.progress.ending != "split" or not profile.progress.campaign_completed:
+		errors.append("The ending, relics, and campaign completion must survive reloading")
+
+static func _visit(game: Node, world: Node, action: String, errors: Array[String]) -> bool:
+	if not world.story_objects.has(action):
+		errors.append("Missing campaign interaction %s" % action)
+		return false
+	world.player.reset_at(world.story_objects[action])
+	game._unhandled_input(press("interact"))
+	game._finish_story()
+	return true
 
 static func jump_to(tree: SceneTree, cat: CharacterBody3D, x: float) -> void:
 	Input.action_press("move_right")
