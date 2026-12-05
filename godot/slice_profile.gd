@@ -168,6 +168,19 @@ func slot_data(index: int) -> Dictionary:
 	var data := _read(_slot_path(index))
 	return data if data.get("version") == 1 else {}
 
+func has_slot(index: int) -> bool:
+	return FileAccess.file_exists(_slot_path(index))
+
+func reset_slot(index: int) -> bool:
+	if index != slot:
+		return false
+	var fresh := EMPTY_SLOT.duplicate(true)
+	DirAccess.make_dir_recursive_absolute(SLOT_DIR)
+	if not _write(_slot_path(index), fresh):
+		return false
+	progress = fresh
+	return true
+
 func save_settings() -> bool:
 	return _write(SETTINGS_PATH, settings)
 

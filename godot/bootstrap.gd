@@ -21,6 +21,7 @@ var run: Run
 var key_action := ""
 var settings_page := "graphics"
 var update_button: Button
+var overwrite_slot := 0
 
 func _ready() -> void:
 	get_window().title = "A Letter Dated Tomorrow by " + AUTHOR
@@ -194,13 +195,19 @@ void fragment() {
 	_label(ui, "A LETTER DATED TOMORROW", 12, DIM, Vector2(39,143))
 	menu = VBoxContainer.new()
 	menu.position = Vector2(38,163)
-	menu.add_theme_constant_override("separation", 6)
+	menu.add_theme_constant_override("separation", 4)
 	ui.add_child(menu)
 	var title_play := _play_caption()
 	var first := _button(menu,title_play, _start_run)
+	_button(menu,_tr("Новая игра", "New Game"), _show_new_game)
 	_button(menu,_tr("Настройки", "Settings"), _show_settings)
 	update_button = _button(menu,_tr("Проверить обновления", "Check for updates"), _updates_pressed)
 	_button(menu,_tr("Выйти", "Quit"), get_tree().quit)
+	for button: Button in menu.get_children():
+		button.custom_minimum_size.y = 25
+		for state in ["normal","hover","pressed"]:
+			button.get_theme_stylebox(state).content_margin_top = 3
+			button.get_theme_stylebox(state).content_margin_bottom = 3
 	status = _label(ui, "", 11, MINT, Vector2(39,309))
 	_label(ui, "© 2026 KotyarkichDev   /   " + str(ProjectSettings.get_setting("application/config/version")), 10, DIM, Vector2(39,329))
 	_label(ui, _tr("РАБОЧИЙ СТОЛ","DESKTOP"), 9, GOLD, Vector2(508,328))
@@ -208,7 +215,7 @@ void fragment() {
 	_update_menu()
 
 func _play_caption() -> String:
-	return _tr("Продолжить", "Continue") if SliceProfile.progress.checkpoint != "tutorial" else _tr("Начать", "Start")
+	return _tr("Продолжить", "Continue") if SliceProfile.progress.checkpoint != "tutorial" or SliceProfile.progress.intro_seen else _tr("Начать", "Start")
 
 func _updates_pressed() -> void:
 	if TomorrowUpdates.state == "available":
@@ -296,6 +303,7 @@ func _select_settings_page(id: String) -> void:
 	if settings_page == id:
 		settings_tabs[id].set_pressed_no_signal(true)
 		return
+	overwrite_slot = 0
 	settings_page = id
 	_render_settings_page()
 
@@ -317,11 +325,16 @@ func _render_settings_page() -> void:
 		"controls": _control_options()
 		"access": _access_options()
 		"system": _system_options()
-		"saves": _save_options_page()
+		"saves":
+			if overwrite_slot > 0:
+				_overwrite_options_page()
+			else:
+				_save_options_page()
 		"achievements": _achievement_options()
 
 func _close_settings() -> void:
 	SliceProfile.play_interface("back")
+	overwrite_slot = 0
 	settings.hide()
 	menu.show()
 	_update_menu()
@@ -385,7 +398,9 @@ func _save_options_page() -> void:
 		var checkpoint := str(data.get("checkpoint","tutorial"))
 		if checkpoint == "arena" and data.get("won",false):
 			checkpoint = "post"
-		var detail := _tr("Пусто","Empty") if data.is_empty() else str(chapters.get(checkpoint,chapters.tutorial))
+		var detail := str(chapters.get(checkpoint,chapters.tutorial))
+		if data.is_empty():
+			detail = _tr("Пусто","Empty") if not SliceProfile.has_slot(slot) else _tr("Ошибка чтения","Unreadable")
 		var caption := _tr("Ячейка %d","Slot %d") % slot
 		if slot == SliceProfile.slot:
 			caption += _tr(" · выбрана"," · selected")
@@ -393,6 +408,45 @@ func _save_options_page() -> void:
 	_row([[_play_caption(),func():
 		_close_settings()
 		_start_run()]])
+	_row([[_tr("Новая игра в ячейке %d","New Game in Slot %d") % SliceProfile.slot,_request_new_game]])
+
+func _show_new_game() -> void:
+	settings_page = "saves"
+	overwrite_slot = 0
+	_show_settings()
+	settings_rows.get_child(-1).grab_focus()
+
+func _request_new_game() -> void:
+	var index := SliceProfile.slot
+	if SliceProfile.has_slot(index):
+		overwrite_slot = index
+		_render_settings_page()
+		settings_rows.get_child(-1).grab_focus()
+	else:
+		_begin_new_game(index)
+
+func _overwrite_options_page() -> void:
+	var warning := Label.new()
+	warning.add_theme_font_size_override("font_size",12)
+	warning.add_theme_color_override("font_color",CREAM)
+	warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	warning.text = _tr("Перезаписать ячейку %d? Текущее прохождение в ней будет удалено.",
+		"Overwrite Slot %d? Its current playthrough will be erased.") % overwrite_slot
+	settings_rows.add_child(warning)
+	_row([[_tr("Перезаписать и начать","Overwrite and start"),func(): _begin_new_game(overwrite_slot)],
+		[_tr("Отмена","Cancel"),_cancel_overwrite]])
+
+func _cancel_overwrite() -> void:
+	overwrite_slot = 0
+	_render_settings_page()
+	settings_rows.get_child(-1).grab_focus()
+
+func _begin_new_game(index: int) -> void:
+	if not SliceProfile.reset_slot(index):
+		status.text = _tr("Не удалось записать сохранение. Попробуйте ещё раз.","Couldn't write the save. Please try again.")
+		return
+	_close_settings()
+	_start_run()
 
 func _achievement_options() -> void:
 	for id in SliceProfile.ACHIEVEMENTS:
@@ -488,7 +542,11 @@ func _input(event: InputEvent) -> void:
 	if key_action.is_empty():
 		if is_instance_valid(settings) and settings.visible and event.is_action_pressed("ui_cancel"):
 			get_viewport().set_input_as_handled()
-			_close_settings()
+			if overwrite_slot > 0:
+				SliceProfile.play_interface("back")
+				_cancel_overwrite()
+			else:
+				_close_settings()
 			return
 		if is_instance_valid(settings) and settings.visible and (event.is_action_pressed("ui_down",true) or event.is_action_pressed("ui_up",true)):
 			var tabs := settings_tabs.values()

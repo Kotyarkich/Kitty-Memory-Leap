@@ -186,11 +186,49 @@ static func run(root: Node, game: Node) -> void:
 		errors.append("Update did not select the newest valid asset on its own channel")
 	if not update.select_release(candidates,"1.0.12").is_empty():
 		errors.append("Update tried to downgrade or use the stable channel")
+	verify_new_game(root,profile,errors)
 	for error in errors:
 		push_error(error)
 	if errors.is_empty():
 		print("Godot 2.5D slice smoke OK")
 	tree.quit(0 if errors.is_empty() else 1)
+
+static func verify_new_game(root: Node, profile: Node, errors: Array[String]) -> void:
+	var old_run: Dictionary = profile.slot_data(3)
+	var unlocked: Dictionary = profile.achievements.duplicate(true)
+	root._return_to_menu()
+	root.menu.get_child(1).pressed.emit()
+	if root.settings_page != "saves":
+		errors.append("New Game must open the save slot picker")
+		return
+	root.settings_rows.get_child(1).pressed.emit()
+	root.settings_rows.get_child(-1).pressed.emit()
+	if root.overwrite_slot != 0 or root.run.scene != "story" or not root.run.world.tutorial:
+		errors.append("Starting an empty slot must open the prologue immediately")
+		return
+	root.run._finish_story()
+	root._return_to_menu()
+	var other_run: Dictionary = profile.slot_data(2)
+	root.menu.get_child(1).pressed.emit()
+	root.settings_rows.get_child(2).pressed.emit()
+	root.settings_rows.get_child(-1).pressed.emit()
+	if root.overwrite_slot != 3 or root.get_viewport().gui_get_focus_owner() != root.settings_rows.get_child(-1):
+		errors.append("Overwriting a save must ask for confirmation with Cancel focused")
+		return
+	root._input(press("ui_cancel"))
+	if root.overwrite_slot != 0 or profile.slot_data(3) != old_run:
+		errors.append("Cancelling must preserve the occupied slot")
+		return
+	root.settings_rows.get_child(-1).pressed.emit()
+	root.settings_rows.get_child(1).pressed.emit()
+	if root.run.scene != "story" or not root.run.world.tutorial or profile.progress != profile.EMPTY_SLOT:
+		errors.append("A confirmed overwrite must open the prologue with clean progress")
+	root.run._finish_story()
+	profile.load_slot(3)
+	if profile.progress.checkpoint != "tutorial" or profile.progress.won or profile.progress.nico_delivered or not profile.progress.intro_seen:
+		errors.append("The overwritten slot must reload the new playthrough")
+	if profile.slot_data(2) != other_run or profile.achievements != unlocked:
+		errors.append("Overwriting a slot must preserve other slots and achievements")
 
 static func frames(tree: SceneTree, count: int) -> void:
 	for i in range(count):
