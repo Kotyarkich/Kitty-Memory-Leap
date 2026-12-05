@@ -17,9 +17,11 @@ static func run(root: Node, game: Node) -> void:
 	mouse.button_index = MOUSE_BUTTON_LEFT
 	if not InputMap.event_is_action(mouse,"shoot"):
 		errors.append("Left mouse is not the default fire binding")
-	if game.scene != "story" or not world.tutorial:
+	if game.scene != "story" or not world.tutorial or not game.painting.visible:
 		errors.append("A new slot must start with the opening cutscene")
 	game._finish_story()
+	if game.painting.visible or game.painting.texture != null:
+		errors.append("Skipping the opening must release the painting")
 	if game.scene != "tutorial" or not profile.slot_data(3).get("intro_seen",false):
 		errors.append("Opening cutscene did not unlock the tutorial or save completion")
 	if InputMap.has_action("dash"):
@@ -122,6 +124,8 @@ static func run(root: Node, game: Node) -> void:
 		world.player.reset_at(world.story_objects[location])
 		game._unhandled_input(press("interact"))
 		if location == "mira":
+			if not game.painting.visible:
+				errors.append("Mira's story must show the post office painting")
 			if game.portrait.texture != world.mira_texture or world.mira_texture == world.cat.texture:
 				errors.append("Mira's dialogue is using the wrong portrait")
 			if world.story_objects.mira.y > 0.39:
@@ -196,6 +200,8 @@ static func verify_campaign(game: Node, world: Node, profile: Node, errors: Arra
 	game._unhandled_input(press("interact"))
 	if world.story_art["nico"].texture != world.nico_texture or game.portrait.texture != world.nico_portrait:
 		errors.append("Niko must have unique world art and a portrait in the quest")
+	if not game.painting.visible:
+		errors.append("Niko's dialogue must show the freight bridge painting")
 	game._finish_story()
 	for action in ["antenna","payload","uplink"]:
 		if not _visit(game,world,action,errors):
@@ -237,7 +243,7 @@ static func verify_campaign(game: Node, world: Node, profile: Node, errors: Arra
 	game._unhandled_input(press("interact"))
 	game._next_page()
 	game._next_page()
-	if world.chapter_room != "epilogue":
+	if world.chapter_room != "epilogue" or not game.painting.visible:
 		errors.append("The final cutscene did not reach the basement shot")
 	profile.load_slot(3)
 	if not profile.progress.relics_complete or profile.progress.ending != "split" or not profile.progress.campaign_completed:

@@ -8,6 +8,12 @@ const Campaign := preload("res://campaign.gd")
 const MAX_HP := 24
 const IVORY := Color("#f3e5ce")
 const MINT := Color("#8ddacb")
+const PAINTINGS := {
+	"opening": "res://assets/cutscenes/desktop_dawn.png",
+	"post": "res://assets/cutscenes/mira_mail.png",
+	"cargo": "res://assets/cutscenes/niko_signal.png",
+	"finale": "res://assets/cutscenes/basement_light.png",
+}
 const PLAYABLE := ["desktop","boss","tutorial","post","post_delivery","buffer"]
 
 var world: World
@@ -22,6 +28,8 @@ var line: RichTextLabel
 var advance: Label
 var portrait: TextureRect
 var opening_shade: ColorRect
+var painting: TextureRect
+var painting_fade: Tween
 var locale: Node
 var scene := ""
 var cursor_time := 0.0
@@ -157,7 +165,7 @@ func _opening() -> void:
 		world.camera.fov = 35
 		locale.progress.intro_seen = true
 		locale.save_slot()
-		_resume("tutorial"))
+		_resume("tutorial"),"opening")
 
 func _read_letter() -> void:
 	locale.progress.letter = true
@@ -287,7 +295,7 @@ func _chapter_action() -> void:
 				[_tr("Мира","Mira"),_tr("Каждую ночь я оставляю этот конверт на подоконнике. Каждое утро он снова в моей сумке.","Every night I leave this envelope on the sill. Every morning it's back in my bag.")],
 				[_tr("Архивист","Archivist"),_tr("Под штампом есть другой адрес. Его дописали от руки.","There's another address beneath the stamp. It's handwritten.")],
 				[_tr("Мира","Mira"),_tr("Я знаю. Маршрут к нему вычеркнули. Если свернёшь туда, я пойду с тобой.","I know. They crossed that route off the map. If you head that way, I'm coming with you.")]
-			],func(): _resume("post"))
+			],func(): _resume("post"),"post")
 		"stamped","written":
 			if not met_mira:
 				_story([[_tr("Архивист","Archivist"),_tr("У конверта есть хозяйка. Сначала спрошу Миру.","This letter belongs to someone. I'll ask Mira first.")]],func(): _resume("post"))
@@ -368,15 +376,48 @@ func _resume(next: String) -> void:
 	meter.visible = next == "boss"
 	_context(next)
 
-func _story(items: Array, after: Callable) -> void:
+func _story(items: Array, after: Callable, picture: String = "") -> void:
 	scene = "story"
 	world.player.enabled = false
 	hint.text = ""
 	pages = items.duplicate()
 	story_callback = after
 	_context("story")
+	if not picture.is_empty():
+		_show_painting(picture)
 	card.show()
 	_next_page()
+
+func _show_painting(id: String) -> void:
+	var texture := load(PAINTINGS[id]) as Texture2D
+	if texture == null:
+		return
+	if painting_fade != null:
+		painting_fade.kill()
+	painting.texture = texture
+	painting.scale = Vector2.ONE
+	painting.modulate.a = 0.0
+	painting.show()
+	card.position.y = 232
+	card.size.y = 115
+	line.size.y = 64
+	advance.position.y = 96
+	painting_fade = create_tween().set_parallel().set_trans(Tween.TRANS_SINE)
+	painting_fade.tween_property(painting,"modulate:a",1.0,0.65)
+	if locale.settings.shake:
+		painting_fade.tween_property(painting,"scale",Vector2(1.055,1.055),7.0).set_ease(Tween.EASE_OUT)
+
+func _clear_painting() -> void:
+	if not painting.visible:
+		return
+	if painting_fade != null:
+		painting_fade.kill()
+	painting.hide()
+	painting.texture = null
+	card.position.y = 220
+	card.size.y = 121
+	line.size.y = 65
+	advance.position.y = 100
 
 func _next_page() -> void:
 	if pages.is_empty():
@@ -405,6 +446,7 @@ func _next_page() -> void:
 	_play("voice")
 
 func _finish_story() -> void:
+	_clear_painting()
 	card.hide()
 	if story_callback.is_valid():
 		var after := story_callback
@@ -793,6 +835,15 @@ func _interface() -> void:
 	opening_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(opening_shade)
 	opening_shade.hide()
+	painting = TextureRect.new()
+	painting.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	painting.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	painting.size = Vector2(640,360)
+	painting.pivot_offset = painting.size*0.5
+	painting.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	painting.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(painting)
+	painting.hide()
 	card = Panel.new()
 	card.position = Vector2(24,220)
 	card.size = Vector2(592,121)

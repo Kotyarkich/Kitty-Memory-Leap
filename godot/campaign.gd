@@ -209,7 +209,7 @@ func _cargo(id: String) -> void:
 				_line("Нико","Niko","Я Нико, курьер. Ищу контейнер «Душа планеты 42». В нём последние позывные станции.","I'm Niko, a courier. I need to find the Soul of Planet 42. It's a container with the station's last callsigns."),
 				_line("Архивист","Archivist","Ты человек? Я таких здесь ещё не встречал.","You're human? I haven't met anyone like you here."),
 				_line("Нико","Niko","Да. Лампу я взял с дежурства. Можешь развернуть антенну? Я хочу, чтобы там снова зажёгся свет.","Yeah. I brought my shift lantern. Can you raise the antenna? I want to see the light come back on over there.")
-			],func(): run._resume("cargo"))
+			],func(): run._resume("cargo"),"cargo")
 		"antenna":
 			if cargo_stage >= 1:
 				cargo_stage = maxi(cargo_stage,2)
@@ -232,9 +232,10 @@ func _cargo(id: String) -> void:
 				var receiver: Sprite3D = run.world.story_art["uplink"]
 				receiver.modulate = Color("#bfffd4")
 				receiver.scale *= 1.26
-				_transition([
+				run._story([
 					_line("Планета 42","Planet 42","…Принято.","…Received."),
-					_line("Нико","Niko","Смотри, на глобусе загорелось окно. Держи квитанцию. Спасибо, что дождался ответа.","Look, a window lit up on the globe. Here's the receipt. Thanks for waiting for an answer.")],str(SliceProfile.progress.cargo_return))
+					_line("Нико","Niko","Смотри, на глобусе загорелось окно. Держи квитанцию. Спасибо, что дождался ответа.","Look, a window lit up on the globe. Here's the receipt. Thanks for waiting for an answer.")
+				],func(): run._chapter_checkpoint(str(SliceProfile.progress.cargo_return)),"cargo")
 			else:
 				say("Передатчик","Uplink","Контейнер ещё не подключён.","The payload hasn't been connected.")
 		"cargo_back":
@@ -262,7 +263,9 @@ func _epilogue() -> void:
 	SliceProfile.progress.campaign_completed = true
 	SliceProfile.save_slot()
 	var basement := _line("Ручное восстановление","Manual recovery","Щёлкает переключатель. В коридоре шаги учителя. На кушетке в подвале один палец едва заметно сгибается.","The switch clicks. The teacher's footsteps echo down the hall. On a cot in the basement, one finger moves.")
-	basement.append(func(): run.world.build_final_shot())
+	basement.append(func():
+		run.world.build_final_shot()
+		run._show_painting("finale"))
 	run._story([
 		_line("Исходящие","Outbox","Герой ставит штамп «Завтра, 07:41» и проталкивает конверт в щель. Сброс отправляет его в первую целую копию Рабочего стола.","You stamp the letter “Tomorrow, 07:41” and slide it through. The reset carries it back to the first intact Desktop snapshot."),
 		_line("Канал 01","Channel 01","Ты стучал четыре раза. Мы же так в детстве договаривались.","You knocked four times. That's what we agreed when we were kids."),

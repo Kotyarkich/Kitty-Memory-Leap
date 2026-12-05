@@ -59,6 +59,27 @@ func _ready() -> void:
 				_start_run()
 				_capture(parts[1])
 				return
+		if arg.begins_with("--capture-painting="):
+			var parts := arg.trim_prefix("--capture-painting=").split("|",false,1)
+			if parts.size() == 2 and Run.PAINTINGS.has(parts[0]):
+				SliceProfile.progress = SliceProfile.EMPTY_SLOT.duplicate(true)
+				SliceProfile.progress.intro_seen = parts[0] != "opening"
+				_start_run()
+				if parts[0] == "post":
+					run._open_chapter("post")
+					run.world.player.reset_at(run.world.story_objects["mira"]+Vector3.LEFT)
+					run._chapter_action()
+				elif parts[0] == "cargo":
+					run._open_chapter("cargo")
+					run.campaign.act("nico")
+				elif parts[0] == "finale":
+					run._open_chapter("dispatch")
+					run._story([["07:41",""]],func(): run.exited.emit(),"finale")
+				run.reveal = run.line.text.length()
+				run.line.visible_characters = -1
+				run.painting_fade.custom_step(1.0)
+				_capture(parts[1])
+				return
 		if arg.begins_with("--capture-settings=") or arg.begins_with("--capture-saves="):
 			stage.fixed_camera = true
 			settings_page = "saves" if arg.begins_with("--capture-saves=") else "graphics"
